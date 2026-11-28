@@ -194,9 +194,14 @@ briefings.
 
 | Switch | Effect |
 | --- | --- |
-| `-WARP=MISSION:<map>` | Starts that scenario, no menu and no briefing |
+| `-WARP=MISSION:<map>` | Starts that scenario, no menu, no briefing and no startup movies |
 | `-WARP=LOADSAVE:<file>` | Loads that saved game and plays it; the bare file name, as the save dialog gives it |
 | `-WARP=LIST` | Lists the scenarios and saved games this install offers, then exits |
+| `-WARP=AUDIT` | Reports the trigger chains and the build strip's tooltips once a scenario runs |
+
+A warp that starts a game is used once: the front end is entered again when a match ends, and
+re-applying it there would reload the save and look like the game had restarted itself. Such a
+warp also skips the startup movies, so a debugging run lands in play rather than behind a logo.
 
 ```bash
 ./Game -DATADIR=/path/to/TiberianSun -WARP=MISSION:fsgdi01.map
@@ -213,6 +218,33 @@ path does not load a scenario of its own. Both write what they did to the debug 
 is paced at, `20` to `300`, default `60`. Sixty is the original game's speed on a machine drawing
 sixty frames a second; `120` moves the map twice as fast. `ScrollRate` still divides that speed
 and `ScrollMultiplier` in `rules.ini` still lengthens every step.
+
+## Finding faults without playing
+
+Some faults need a person at the keyboard: pacing, feedback, whether a menu reads correctly. Others
+can be reached and reproduced from a command line, and those are worth reaching that way first,
+because a reproduction is what turns a report into a fix.
+
+- **The debug log records state, not just events.** `~/.local/state/OpenTS/DEBUG_<date>.LOG` carries
+  the scenario load, the radar state machine, the trigger chains and the renderer's choice of
+  backend. A report of "the minimap does not work" was answered by logging `RadarMode`,
+  `RadarState`, the activation frame and the queue depth once a second: the pane sat in a movie
+  state with an empty queue, which no amount of playing would have shown more clearly.
+- **`-WARP=AUDIT` reads the running game's own structures.** It printed the trigger chains and the
+  build strip's tooltips, and reading the same tooltip twice showed the price changing between the
+  two reads. A value that changes without input is a pointer read as a number, which narrowed the
+  fault to argument order rather than to formatting.
+- **A core dump names the line.** `coredumpctl` keeps the crash of a native build, and
+  `gdb <binary> <core>` gives the frame and the faulting instruction. The null chain head that
+  ended a mission was found that way, with the register showing the offset of the member being read.
+- **Sanitizers find the class, not the instance.** A build with `-fsanitize=address,undefined` and
+  `-fno-omit-frame-pointer` reports undefined behaviour at the point it happens, which is what makes
+  it worth running once against a warp: the null chain head was undefined behaviour that only
+  crashed because the optimizer was entitled to assume it could not happen.
+- **The engine's own harnesses and replays.** `tests/` holds the engine's test programs and
+  `code/replay` plus the `-DESYNCTEST=` switch exist for recorded games. Both are switched off in a
+  native build today, and turning them on is the cheapest way to get coverage that does not depend
+  on a person playing.
 
 ## Remaining work for other architectures
 
