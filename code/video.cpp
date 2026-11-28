@@ -15,6 +15,8 @@
 
 #include "video.h"
 
+#include "debugfps.h"
+
 #include "_surface.h"
 #include "_ui.h"
 #include "_xmouse.h"
@@ -314,6 +316,17 @@ static void Present(void)
 	}
 	if (Main_Window_Minimized()) {
 		return;
+	}
+
+	/*
+	 * The frame rate readout is drawn into the surface that is about to be uploaded, so it lands
+	 * on the frame itself rather than needing a second pass over the overlay. It asks for the
+	 * upload it is drawn on, which is what a debug readout is for.
+	 */
+	if (DebugFPS::Enabled() && VisibleSurface != NULL) {
+		DebugFPS::Frame();
+		DebugFPS::Draw(*VisibleSurface);
+		_Dirty.Mark_Game();
 	}
 
 	VideoDirtySnapshotType snapshot = _Dirty.Consume();
