@@ -35,6 +35,7 @@
 #include "voc.h"
 #include "wwmouse.h"
 
+#include <chrono>
 #include <cstdio>
 
 
@@ -221,7 +222,12 @@ class UIEngineHostClass : public UIShellHostClass
 
 		virtual int Milliseconds(void) const override
 		{
+#ifndef _WIN32
+			return((int)std::chrono::duration_cast<std::chrono::milliseconds>(
+				std::chrono::steady_clock::now().time_since_epoch()).count());
+#else
 			return((int)GetTickCount64());
+#endif
 		}
 
 		virtual void Log(char const * text) override

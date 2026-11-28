@@ -27,6 +27,12 @@
 #include "session.h"
 #include "win.h"
 
+#ifndef _WIN32
+#include <cstring>
+#include <elf.h>
+#include <vector>
+#endif
+
 
 static uintptr_t ModuleBase = 0;
 static uint32_t ModuleSize = 0;
@@ -70,6 +76,46 @@ namespace {
 /// randomization makes the normal case, so the answer only survives in the file itself.
 /// </summary>
 /// <returns>The preferred base, or zero when the header could not be read.</returns>
+#ifndef _WIN32
+static uint32_t Sync_Preferred_Image_Base(void)
+{
+	char path[MAX_PATH];
+	if (GetModuleFileName(GetModuleHandle(nullptr), path, sizeof(path)) == 0) {
+		return(0);
+	}
+
+	HANDLE const file = CreateFile(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+				nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (file == INVALID_HANDLE_VALUE) {
+		return(0);
+	}
+
+	uint32_t base = 0;
+	Elf32_Ehdr header = {};
+	DWORD read = 0;
+
+	if (ReadFile(file, &header, sizeof(header), &read, nullptr) && read == sizeof(header)
+		&& memcmp(header.e_ident, ELFMAG, SELFMAG) == 0 && header.e_ident[EI_CLASS] == ELFCLASS32
+		&& header.e_phentsize == sizeof(Elf32_Phdr)) {
+
+		std::vector<Elf32_Phdr> programs(header.e_phnum);
+		DWORD const bytes = (DWORD)(programs.size() * sizeof(Elf32_Phdr));
+		if (SetFilePointer(file, header.e_phoff, nullptr, FILE_BEGIN) != INVALID_SET_FILE_POINTER
+			&& ReadFile(file, programs.data(), bytes, &read, nullptr) && read == bytes) {
+
+			for (Elf32_Phdr const & program : programs) {
+				if (program.p_type == PT_LOAD) {
+					base = program.p_vaddr;
+					break;
+				}
+			}
+		}
+	}
+
+	CloseHandle(file);
+	return(base);
+}
+#else
 static uint32_t Sync_Preferred_Image_Base(void)
 {
 	char path[MAX_PATH];
@@ -104,6 +150,7 @@ static uint32_t Sync_Preferred_Image_Base(void)
 
 	return(base);
 }
+#endif
 
 
 static char const * Sync_Describe_Caller(uint32_t rva)

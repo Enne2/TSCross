@@ -35,6 +35,7 @@
 #include "coord.h"
 #include "data.h"
 #include "dialog.h"
+#include "_palette.h"
 #include "display.h"
 #include "draw.h"
 #include "dsurface.h"
@@ -51,6 +52,7 @@
 #include "layer.h"
 #include "mixfile.h"
 #include "mouse.h"
+#include "palette.h"
 #include "overtype.h"
 #include "ovrlight.h"
 #include "rules.h"
@@ -1363,6 +1365,24 @@ void Tactical::Draw_Screen_Text(char const * text)
 	if (text == NULL || !strlen(text)) {
 		return;
 	}
+
+	RGBClass text_color = SCREEN_TEXT_DEFAULT_COLOR;
+	if (PlayerPtr != nullptr && PlayerPtr->Class->Side != SIDE_NONE) {
+		text_color = Sides[PlayerPtr->Class->Side]->ScreenTextColor;
+	}
+
+#ifndef _WIN32
+	if (CompositeSurface != nullptr && ColorSchemes.Count() > 0) {
+		// The print helper reads its color from the scheme, so borrow the first one for this call.
+		ColorScheme * scheme = ColorSchemes[0];
+		int const previous_color = scheme->Color;
+		scheme->Color = GamePalette.Closest_Color(text_color);
+		Simple_Text_Print(text, *CompositeSurface, TacticalRect,
+			Point2D(TacticalRect.X + TacticalRect.Width / 2, TacticalRect.Y + TacticalRect.Height / 2),
+			scheme, TBLACK, (TextPrintType)(TPF_CENTER | TPF_EFNT | TPF_FULLSHADOW), 1);
+		scheme->Color = previous_color;
+	}
+#else
 	if (CompositeSurface->Is_GDI_Backed()) {
 		DSurface * surface = (DSurface *)CompositeSurface;
 		Rect rect = TacticalRect;
@@ -1376,11 +1396,6 @@ void Tactical::Draw_Screen_Text(char const * text)
 			SetTextColor(hdc, RGB(0, 0, 0));
 			TextOut(hdc, rect.X + point.X + 3, rect.Y + point.Y + 3, text, strlen(text));
 
-			RGBClass text_color = SCREEN_TEXT_DEFAULT_COLOR;
-			if (PlayerPtr != nullptr && PlayerPtr->Class->Side != SIDE_NONE) {
-				text_color = Sides[PlayerPtr->Class->Side]->ScreenTextColor;
-			}
-
 			SetTextColor(hdc, RGB(text_color.Get_Red(), text_color.Get_Green(), text_color.Get_Blue()));
 			TextOut(hdc, rect.X + point.X, rect.Y + point.Y, text, strlen(text));
 
@@ -1389,6 +1404,7 @@ void Tactical::Draw_Screen_Text(char const * text)
 			surface->ReleaseDC(hdc);
 		}
 	}
+#endif
 }
 
 

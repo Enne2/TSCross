@@ -40,9 +40,14 @@ foreach(f ${OPENTS_RAW})
     endforeach()
 
     if(NOT EXCLUDED)
+        # A resource script needs the Windows resource compiler.
+        if(NOT WIN32 AND f MATCHES "\\.rc$")
+            continue()
+        endif()
         list(APPEND OPENTS_SRC "${f}")
     endif()
 endforeach()
+
 
 #
 # ---------------------------------------------------------
@@ -124,7 +129,37 @@ set(OPENTS_COMPILE_OPTIONS
     >
 )
 
-target_compile_options(OpenTS PRIVATE ${OPENTS_COMPILE_OPTIONS})
+if(WIN32)
+    target_compile_options(OpenTS PRIVATE ${OPENTS_COMPILE_OPTIONS})
+else()
+    # Native experiment: the MSVC flag set translated to clang/gcc equivalents.
+    # The variable is also what VQALib consumes, so replace it rather than add to it.
+    set(OPENTS_NATIVE_OPTIONS
+        -O1
+        -g0
+        -fno-strict-aliasing
+        -ffp-contract=off
+        -fms-extensions
+        -fdeclspec
+        -Wno-multichar
+        -Wno-invalid-offsetof
+        -Wno-deprecated-enum-enum-conversion
+        -Wno-c++11-narrowing
+        -Wno-unused-values
+        -Wno-unknown-pragmas
+        -Wno-format
+        -Wno-writable-strings
+        -D_stricmp=strcasecmp
+        -D_strnicmp=strncasecmp
+        -Dstricmp=strcasecmp
+        -Dstrnicmp=strncasecmp
+    )
+    set(OPENTS_COMPILE_OPTIONS ${OPENTS_NATIVE_OPTIONS})
+    target_compile_options(OpenTS PRIVATE ${OPENTS_NATIVE_OPTIONS})
+    target_compile_definitions(OpenTS PRIVATE OPENTS_NATIVE=1)
+    target_sources(OpenTS PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/win32_compat.cpp")
+    target_include_directories(OpenTS BEFORE PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/compat")
+endif()
 
 #
 # ---------------------------------------------------------
@@ -155,8 +190,10 @@ set_source_files_properties(${OPENTS_BGFX_SOURCES} PROPERTIES
         "${OPENTS_BGFX_DIR}/include;${OPENTS_BX_DIR}/include"
     COMPILE_DEFINITIONS
         "BX_CONFIG_DEBUG=$<IF:$<CONFIG:Debug>,1,$<BOOL:${BX_CONFIG_DEBUG}>>"
-    COMPILE_OPTIONS "/Zc:preprocessor"
 )
+if(WIN32)
+    set_property(SOURCE ${OPENTS_BGFX_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "/Zc:preprocessor")
+endif()
 
 # The frame quad's shaders come from the imgui example and the overlay's from the debug
 # draw example. The imgui example directory also holds an imgui.h that would shadow Dear
@@ -183,11 +220,15 @@ set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/ui/rml/rmltexture.cpp" APPEND P
 )
 
 message(STATUS "${PROJECT_NAME}: Adding compilier definitions...")
-target_compile_definitions(OpenTS PRIVATE
-    WIN32
-    _WINDOWS
-    NOMINMAX
-)
+if(WIN32)
+    target_compile_definitions(OpenTS PRIVATE
+        WIN32
+        _WINDOWS
+        NOMINMAX
+    )
+else()
+    target_compile_definitions(OpenTS PRIVATE NOMINMAX)
+endif()
 
 #
 # ---------------------------------------------------------
@@ -218,16 +259,24 @@ target_link_libraries(OpenTS PRIVATE
     RmlUi::Core
     imgui
     SDL3::SDL3-static
-    comctl32
-    dbghelp
-    iphlpapi
-    psapi
-    version
-    winmm
-    ws2_32
-    kernel32 user32 gdi32 winspool comdlg32 advapi32 shell32
-    odbc32 odbccp32
 )
+
+if(WIN32)
+    target_link_libraries(OpenTS PRIVATE
+        comctl32
+        dbghelp
+        iphlpapi
+        psapi
+        version
+        winmm
+        ws2_32
+        kernel32 user32 gdi32 winspool comdlg32 advapi32 shell32
+        odbc32 odbccp32
+    )
+else()
+    find_package(Threads REQUIRED)
+    target_link_libraries(OpenTS PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m)
+endif()
 
 if(MSVC)
     target_link_options(OpenTS PRIVATE
@@ -319,4 +368,6 @@ set_property(GLOBAL PROPERTY VS_STARTUP_PROJECT OpenTS)
 set(NATVIS_FILE "${CMAKE_CURRENT_SOURCE_DIR}/sun.natvis")
 source_group("Natvis Files" FILES ${NATVIS_FILE})
 target_sources(OpenTS PRIVATE ${NATVIS_FILE})
-target_link_options(OpenTS PRIVATE "/NATVIS:${NATVIS_FILE}")
+if(WIN32)
+    target_link_options(OpenTS PRIVATE "/NATVIS:${NATVIS_FILE}")
+endif()

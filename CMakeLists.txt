@@ -42,10 +42,13 @@ elseif(MSVC)
             "OpenTS targets Win32 and x64. Reconfigure with -A Win32 or -A x64.")
     endif()
 else()
-    message(FATAL_ERROR
-        "OpenTS requires the Visual Studio 2022 MSVC toolchain. "
-        "For the unsupported clang-cl experiment, configure with "
-        "-DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/clang-cl-msvc.cmake.")
+    # Native (POSIX) build: an experiment, enabled explicitly. It reuses the engine's own
+    # non-Windows branches (file_posix, netsocket_posix, except) and the Win32 shim in
+    # code/compat.
+    set(OPENTS_NATIVE_BUILD ON)
+    message(WARNING
+        "Configuring a NATIVE (non-Windows) build. This is an experiment: the supported "
+        "build is Visual Studio 2022 for Win32 and x64.")
 endif()
 
 string(TOLOWER "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}" OPENTS_ARCH)
@@ -53,7 +56,9 @@ if(NOT OPENTS_ARCH)
     set(OPENTS_ARCH "unknown")
 endif()
 
-enable_language(RC)
+if(WIN32)
+    enable_language(RC)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -108,5 +113,7 @@ add_subdirectory(thirdparty)
 add_subdirectory(code)
 add_subdirectory(code/language)
 
-enable_testing()
-add_subdirectory(tests)
+if(WIN32)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

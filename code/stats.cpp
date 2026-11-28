@@ -69,6 +69,11 @@ int WestwoodOnline_PortNumber = 1234;
 
 #include <vector>
 
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <sys/sysinfo.h>
+#endif
+
 #define FIELD_GAME_ID							"IDNO"
 #define FIELD_START_CREDITS						"CRED"
 #define FIELD_BASES								"BASE"
@@ -456,7 +461,17 @@ void Send_Statistics_Packet(void)
 	*/
 	MEMORYSTATUS	mem_info;
 	mem_info.dwLength=sizeof(mem_info);
+#ifndef _WIN32
+	struct sysinfo system_info;
+	if (sysinfo(&system_info) == 0) {
+		unsigned long long const total = (unsigned long long)system_info.totalram * system_info.mem_unit;
+		mem_info.dwTotalPhys = (DWORD)std::min<unsigned long long>(total, UINT_MAX);
+	} else {
+		mem_info.dwTotalPhys = 0;
+	}
+#else
 	GlobalMemoryStatus(&mem_info);
+#endif
 	stats.Add_Field (FIELD_MEMORY, (int)mem_info.dwTotalPhys);
 
 	/*
@@ -477,6 +492,16 @@ void Send_Statistics_Packet(void)
 	GetModuleFileName (ProgramInstance, path_to_exe, sizeof(path_to_exe));
 
 	// The packet carries each half byte-swapped with the low half still leading.
+#ifndef _WIN32
+	struct stat executable;
+	if (stat(path_to_exe, &executable) == 0) {
+		// FILETIME counts 100 ns intervals from 1601, while st_mtime counts seconds from 1970.
+		unsigned long long const ticks = (unsigned long long)(executable.st_mtime + 11644473600LL) * 10000000ULL;
+		write_time.dwLowDateTime = htonl((DWORD)ticks);
+		write_time.dwHighDateTime = htonl((DWORD)(ticks >> 32));
+		stats.Add_Field (FIELD_GAME_BUILD_DATE, (void*)&write_time, sizeof (write_time));
+	}
+#else
 	WIN32_FILE_ATTRIBUTE_DATA attributes;
 
 	if (GetFileAttributesEx (path_to_exe, GetFileExInfoStandard, &attributes)) {
@@ -485,6 +510,7 @@ void Send_Statistics_Packet(void)
 		write_time.dwHighDateTime = htonl (write_time.dwHighDateTime);
 		stats.Add_Field (FIELD_GAME_BUILD_DATE, (void*)&write_time, sizeof (write_time));
 	}
+#endif
 
 	/*
 	**	Build the player specific statistics

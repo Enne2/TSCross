@@ -118,6 +118,28 @@ OpenTS builds for 32-bit and 64-bit Windows with Visual Studio 2022 and CMake.
 [Building OpenTS](docs/BUILDING.md) documents the exact requirements,
 commands, and outputs.
 
+### Native build (this fork, experimental)
+
+This fork adds a native build that produces a Linux binary without Wine or an
+emulator, as a step toward running the engine on other architectures. The
+supported targets stay Win32 and x64 with Visual Studio 2022; every change here
+sits behind `if(WIN32)`.
+
+The engine already isolates the platform behind SDL3 (`code/sdl/`), bgfx,
+miniaudio, `file_posix.cpp` and `netsocket_posix.cpp`. What was missing was the
+Win32 surface that `code/win.h` includes for 67 translation units. `code/compat/`
+supplies those headers on POSIX and `code/win32_compat.cpp` implements them with
+POSIX and SDL calls.
+
+Status on x86-64 Linux with clang 22 and `-m32`: **508 of 508** translation units of
+the engine target compile, the result links into a 17.3 MB **ELF 32-bit i386**
+executable, and it runs the startup path. Gameplay with real assets, sound, the
+movies and multiplayer are unverified.
+
+[Native build](docs/NATIVE-BUILD.md) has the commands, the record layouts the
+build asserts at 32 bits, the entry points that are deliberately stubs, and the
+work an ARM target needs.
+
 ## Contributing
 
 Bug reports, proposals, documentation improvements, and focused pull requests

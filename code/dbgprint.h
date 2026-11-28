@@ -33,6 +33,10 @@ char const * Last_Error_Text(unsigned long error);
 
 #else
 
+// Off Windows there is no GetLastError() to describe, but the engine's call sites
+// are shared, so the declaration stays and the definition reports the number alone.
+char const * Last_Error_Text(unsigned long error);
+
 // The annotation and the calling convention are the compiler's own. Off Windows
 // they carry no meaning, so they cost nothing to spell.
 #define _Printf_format_string_

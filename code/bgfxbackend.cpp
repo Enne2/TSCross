@@ -13,6 +13,7 @@
 #include "bgfxbackend.h"
 
 #include "dbgprint.h"
+#include <windows.h>
 #include "except.h"
 
 #include "bgfxviews.hh"
@@ -21,6 +22,7 @@
 #include <bgfx/bgfx.h>
 #include <bgfx/embedded_shader.h>
 #include <bx/allocator.h>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -120,6 +122,49 @@ class BackendCallback : public bgfx::CallbackI
 static BackendCallback _Callback;
 
 
+#ifndef _WIN32
+
+// Each returned pointer carries its malloc base and usable size immediately before it,
+// so realloc can copy the old bytes without knowing what bgfx allocated earlier.
+static void * Native_Aligned_Realloc(void * ptr, size_t size, size_t alignment)
+{
+	struct Allocation {
+		void * Base;
+		size_t Size;
+	};
+
+	if (size == 0) {
+		if (ptr != NULL) {
+			Allocation previous;
+			std::memcpy(&previous, (char *)ptr - sizeof(previous), sizeof(previous));
+			std::free(previous.Base);
+		}
+		return(NULL);
+	}
+
+	alignment = std::max(alignment, (size_t)BX_CACHE_LINE_SIZE);
+	void * base = std::malloc(size + alignment + sizeof(Allocation));
+	if (base == NULL) {
+		return(NULL);
+	}
+
+	uintptr_t const aligned = ((uintptr_t)base + sizeof(Allocation) + alignment - 1) & ~(uintptr_t)(alignment - 1);
+	Allocation header = {base, size};
+	std::memcpy((char *)aligned - sizeof(header), &header, sizeof(header));
+
+	if (ptr != NULL) {
+		Allocation previous;
+		std::memcpy(&previous, (char *)ptr - sizeof(previous), sizeof(previous));
+		std::memcpy((void *)aligned, ptr, std::min(size, previous.Size));
+		std::free(previous.Base);
+	}
+
+	return((void *)aligned);
+}
+
+#endif
+
+
 // bgfx contains cache-line-aligned render records but requests their backing arrays with
 // the allocator's default alignment. The Win32 CRT only guarantees eight-byte alignment,
 // which is insufficient when clang-cl copies those records with aligned SSE instructions.
@@ -130,6 +175,9 @@ class BackendAllocator : public bx::AllocatorI
 
 		virtual void * realloc(void * ptr, size_t size, size_t alignment, const char *, uint32_t) override
 		{
+#ifndef _WIN32
+			return(Native_Aligned_Realloc(ptr, size, alignment));
+#else
 			if (size == 0) {
 				_aligned_free(ptr);
 				return(NULL);
@@ -138,6 +186,7 @@ class BackendAllocator : public bx::AllocatorI
 			const size_t cachelinealignment = BX_CACHE_LINE_SIZE;
 			alignment = std::max(alignment, cachelinealignment);
 			return(_aligned_realloc(ptr, size, alignment));
+#endif
 		}
 };
 

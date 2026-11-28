@@ -500,6 +500,25 @@ bool DSurface::Blit_From(Rect const & dcliprect, Rect const & destrect, Surface 
 	drect = Intersect(drect, Intersect(dcliprect, Get_Rect()));
 	if (!drect.Is_Valid()) return(false);
 
+#ifndef _WIN32
+	// Both surfaces hold 16-bit rows in system memory; sample the source with the nearest pixel.
+	unsigned short const * srcpixels = (unsigned short const *)source.Get_Buffer();
+	unsigned short * destpixels = (unsigned short *)Get_Buffer();
+	bool result = srcpixels != NULL && destpixels != NULL && srect.Width > 0 && srect.Height > 0;
+
+	if (result) {
+		int const srcstride = source.Stride() / 2;
+		int const deststride = Stride() / 2;
+		for (int y = 0; y < drect.Height; y++) {
+			int const sy = srect.Y + y * srect.Height / drect.Height;
+			unsigned short const * srcrow = srcpixels + sy * srcstride + srect.X;
+			unsigned short * destrow = destpixels + (drect.Y + y) * deststride + drect.X;
+			for (int x = 0; x < drect.Width; x++) {
+				destrow[x] = srcrow[x * srect.Width / drect.Width];
+			}
+		}
+	}
+#else
 	/*
 	 * Both sets of pixels are read and written directly elsewhere, so any drawing GDI
 	 * still holds has to land first.
@@ -511,6 +530,7 @@ bool DSurface::Blit_From(Rect const & dcliprect, Rect const & destrect, Surface 
 		source.GDIDC, srect.X, srect.Y, srect.Width, srect.Height, SRCCOPY) != 0;
 
 	GdiFlush();
+#endif
 
 	if (result && IsPrimary) {
 		Video_Mark_Dirty();

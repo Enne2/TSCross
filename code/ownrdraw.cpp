@@ -21,6 +21,15 @@
 #include "sdl/sdlwindow.h"
 #include "surface.h"
 
+#ifndef _WIN32
+#include "_palette.h"
+#include "dialog.h"
+#include "font.h"
+#include "palette.h"
+#include "scheme.h"
+#include "vector.h"
+#endif
+
 #include <cmath>
 #include <cstring>
 
@@ -175,6 +184,15 @@ HFONT WS_Get_Font(HDC hdc, const char * face_name, int decipt_width, int decipt_
 HFONT Ez_Create_Font (HDC hdc, const char * face_name, int decipt_width,
 					int decipt_height, int attributes)
 {
+#ifndef _WIN32
+	// The game's own fonts replace GDI typefaces; the cache still returns no handle here.
+	(void)hdc;
+	(void)face_name;
+	(void)decipt_width;
+	(void)decipt_height;
+	(void)attributes;
+	return(NULL);
+#else
 	HFONT		hFont ;
 	LOGFONT	lf ;
 	POINT		pt ;
@@ -221,6 +239,7 @@ HFONT Ez_Create_Font (HDC hdc, const char * face_name, int decipt_width,
 
 	RestoreDC (hdc, -1);
 	return(hFont);
+#endif
 }
 
 
@@ -244,6 +263,36 @@ int OD_Draw_Text(COLORREF color, HFONT font, Rect const & rect, const char * tex
 		destsurf = (DSurface *)AlternateSurface;
 	}
 
+#ifndef _WIN32
+	(void)font;
+	(void)y_alignment;
+	if (destsurf == nullptr || ColorSchemes.Count() == 0) {
+		return(0);
+	}
+
+	std::string label(text, (size_t)len);
+	int x = rect.X;
+	TextPrintType flags = (TextPrintType)(TPF_EFNT | TPF_NOSHADOW);
+	if (x_alignment == OD_TEXT_ALIGN_MIN) {
+		x += rect.Width / 2;
+		flags = (TextPrintType)(flags | TPF_CENTER);
+	} else if (x_alignment == OD_TEXT_ALIGN_CENTER) {
+		flags = (TextPrintType)(flags | TPF_CENTER);
+	} else if (x_alignment == OD_TEXT_ALIGN_MAX) {
+		flags = (TextPrintType)(flags | TPF_RIGHT);
+	}
+
+	// The print helper reads its color from the scheme, so borrow the first one for this call.
+	ColorScheme * scheme = ColorSchemes[0];
+	int const previous_color = scheme->Color;
+	RGBClass rgb((unsigned char)(color & 0xFF), (unsigned char)((color >> 8) & 0xFF),
+		(unsigned char)((color >> 16) & 0xFF));
+	scheme->Color = GamePalette.Closest_Color(rgb);
+	Simple_Text_Print(label.c_str(), *destsurf, rect, Point2D(x, rect.Y), scheme, TBLACK, flags, 1);
+	scheme->Color = previous_color;
+
+	return(Font_From_TPF(TPF_EFNT)->String_Pixel_Width(label.c_str()));
+#else
 	int lock_count = 0;
 	while (destsurf->Is_Locked()) {
 		lock_count++;
@@ -295,6 +344,7 @@ int OD_Draw_Text(COLORREF color, HFONT font, Rect const & rect, const char * tex
 	}
 
 	return(text_size.cx);
+#endif
 }
 
 

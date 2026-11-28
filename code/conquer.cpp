@@ -143,6 +143,10 @@
 #include <io.h>
 #include <share.h>
 #include <span>
+#ifndef _WIN32
+#include <cerrno>
+#include <sys/statvfs.h>
+#endif
 #include <thread>
 
 
@@ -1179,8 +1183,6 @@ TechnoTypeClass const * Fetch_Techno_Type(RTTIType type, int id)
  *=========================================================================*/
 unsigned int Disk_Space_Available(void)
 {
-	ULARGE_INTEGER freebytecount;		// Free bytes on disk available to caller (caller may not have access to entire disk).
-
 	DebugString("Checking available disk space\n");
 
 	/*
@@ -1188,6 +1190,19 @@ unsigned int Disk_Space_Available(void)
 	 * directory once a player has one of their own.
 	 */
 	std::string const user_directory = User_File_Write_Name("");
+
+#ifndef _WIN32
+	struct statvfs info;
+	char const * path = user_directory.empty() ? "." : user_directory.c_str();
+	if (statvfs(path, &info) != 0) {
+		DebugString("statvfs failed for %s with error code %d\n", path, errno);
+		return(0);
+	}
+
+	unsigned long long const available = (unsigned long long)info.f_bavail * info.f_frsize;
+	unsigned int const diskspace = (unsigned int)std::min<unsigned long long>(available / 1024, UINT_MAX);
+#else
+	ULARGE_INTEGER freebytecount;		// Free bytes on disk available to caller (caller may not have access to entire disk).
 	LPCTSTR const disk = user_directory.empty() ? NULL : user_directory.c_str();
 
 	if (!GetDiskFreeSpaceEx(disk, &freebytecount, NULL, NULL)) {
@@ -1198,6 +1213,8 @@ unsigned int Disk_Space_Available(void)
 
 	// The kilobyte count saturates rather than wrapping.
 	unsigned int const diskspace = (unsigned int)std::min<ULONGLONG>(freebytecount.QuadPart / 1024, UINT_MAX);
+#endif
+
 	DebugString("Free disk space is %u Mb\n", diskspace / 1024);
 	return(diskspace);
 }

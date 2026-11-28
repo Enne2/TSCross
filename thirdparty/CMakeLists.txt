@@ -16,7 +16,9 @@ set(BGFX_INSTALL OFF CACHE BOOL "" FORCE)
 set(BGFX_CONFIG_RENDERER_WEBGPU OFF CACHE BOOL "" FORCE)
 
 # The engine links the static CRT, so its dependencies must agree.
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
 
 add_subdirectory(bgfx.cmake)
 
@@ -31,6 +33,18 @@ target_include_directories(opents_miniz PUBLIC "${MINIZ_ROOT}")
 
 # These libraries support the disabled texture tools and are not linked into OpenTS.
 set_target_properties(bimg_decode bimg_encode PROPERTIES EXCLUDE_FROM_ALL TRUE)
+
+if((OPENTS_EXPERIMENTAL_CLANG_CL OR (NOT WIN32)) AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+    # The ASTC encoder selects a 64-bit popcount intrinsic when SSE4.2 is on; on a
+    # 32-bit target that intrinsic does not exist. Its SSE2 path is portable.
+    target_compile_definitions(bimg PRIVATE ASTCENC_POPCNT=0 ASTCENC_SSE=20)
+endif()
+
+if(UNIX AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+    # Clang emits calls to libatomic for 64-bit operations in bx and miniaudio on i386.
+    # The transitive dependency reaches the engine through bx; no static archive provides it.
+    target_link_libraries(bx atomic)
+endif()
 
 if(OPENTS_EXPERIMENTAL_CLANG_CL AND CMAKE_SIZEOF_VOID_P EQUAL 4)
     # bx treats Clang with the MSVC CRT like a non-x86 compiler and erases

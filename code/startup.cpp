@@ -169,6 +169,12 @@
 #include <thread>
 #include <vector>
 
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
+
 extern	HINSTANCE LanguageResources;
 
 #define APP_GUID "29e3bb2a-2f36-11d3-a72c-0090272fa661"
@@ -318,6 +324,40 @@ static int Build_Arguments(char const * path_to_exe, char ** & argv)
 	pointers.clear();
 	arguments.push_back(path_to_exe);
 
+#ifndef _WIN32
+	// The POSIX entry point hands the command line over as one string; a quoted path stays
+	// one argument, and " escapes a quote inside it.
+	char const * command = GetCommandLineA();
+	bool first = true;
+	while (*command != '\0') {
+		while (*command == ' ' || *command == '\t') {
+			command++;
+		}
+		if (*command == '\0') {
+			break;
+		}
+
+		std::string argument;
+		bool quoted = false;
+		while (*command != '\0' && (quoted || (*command != ' ' && *command != '\t'))) {
+			if (*command == '"') {
+				quoted = !quoted;
+				command++;
+			} else if (*command == '\\' && command[1] == '"') {
+				argument += '"';
+				command += 2;
+			} else {
+				argument += *command++;
+			}
+		}
+
+		if (first) {
+			first = false;
+		} else if (!argument.empty()) {
+			arguments.push_back(argument);
+		}
+	}
+#else
 	int wide_count = 0;
 	LPWSTR * wide_argv = CommandLineToArgvW(GetCommandLineW(), &wide_count);
 
@@ -334,6 +374,7 @@ static int Build_Arguments(char const * path_to_exe, char ** & argv)
 
 		LocalFree(wide_argv);
 	}
+#endif
 
 	for (std::string & argument : arguments) {
 		pointers.push_back(argument.data());
@@ -351,6 +392,22 @@ static int Build_Arguments(char const * path_to_exe, char ** & argv)
 /// <returns>bool; Were the mutexes claimed? False means another copy is running.</returns>
 static bool Claim_Single_Instance(void)
 {
+#ifndef _WIN32
+	// A process-lock file stands in for the named mutex. There is no AutoPlay process here.
+	static int instance_lock = -1;
+	instance_lock = open("/tmp/opents-" APP_GUID ".lock", O_RDWR | O_CREAT, 0600);
+	if (instance_lock < 0 || flock(instance_lock, LOCK_EX | LOCK_NB) != 0) {
+		DebugString("TibSun is already running...Bail!\n");
+		if (instance_lock >= 0) {
+			close(instance_lock);
+		}
+		instance_lock = -1;
+		return(false);
+	}
+
+	DebugString("Create AppMutex okay.\n");
+	return(true);
+#else
 	/*
 	 * Create a mutex with a unique name to TibSun in order to determine if
 	 * our app is already running.
@@ -420,6 +477,7 @@ static bool Claim_Single_Instance(void)
 
 		DebugString ("Got AutoPlayMutex okay.\n");
 	}
+#endif
 
 	return(true);
 }
@@ -454,7 +512,14 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 
 	ProgramInstance = instance;
 
+#ifndef _WIN32
+	// The POSIX entry point has no argv, so the command line is split before logging starts.
+	GetModuleFileName(instance, &path_to_exe[0], sizeof(path_to_exe));
+	argc = Build_Arguments(path_to_exe, argv);
+	Debug_Init(argc, (char const **)argv);
+#else
 	Debug_Init();
+#endif
 
 	// Handed over now because the exception path may not ask the logger for anything: the
 	// thread that crashed may be the one holding the logger's lock.
@@ -478,6 +543,7 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 
 	RegisterClasses();
 
+#ifdef _WIN32
 	/*
 	**	Get the full path to the .EXE
 	*/
@@ -488,6 +554,7 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 	**
 	*/
 	argc = Build_Arguments(path_to_exe, argv);
+#endif
 
 	/*
 	**	Change directory to the where the executable is located. Handle the
@@ -498,7 +565,11 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 	char dir[_MAX_DIR];
 	_splitpath(argv[0], drive, dir, NULL, NULL);
 	_makepath(path, drive, dir, NULL, NULL);
+#ifdef _WIN32
 	SetCurrentDirectory(path);
+#else
+	SetCurrentDirectoryA(path);
+#endif
 
 	int error_code = EXIT_FAILURE;
 

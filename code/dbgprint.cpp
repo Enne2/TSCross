@@ -1495,4 +1495,13 @@ char const * Last_Error_Text(unsigned long error)
 	return (message_buffer);
 }
 
+#else
+
+char const * Last_Error_Text(unsigned long error)
+{
+	static thread_local char text[32];
+	std::snprintf(text, sizeof(text), "error %lu", error);
+	return text;
+}
+
 #endif

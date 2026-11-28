@@ -47,7 +47,9 @@ SDL_Cursor * _SystemCursors[UI_CURSOR_COUNT];
 // when a window drag, a resize or the system menu ends.
 Uint32 _CaptureCancelled = 0;
 Uint32 _ModalLoopEnded = 0;
+#ifdef _WIN32
 UINT_PTR const WindowSubclass = 2;
+#endif
 
 
 void Set_Hint(char const * name, char const * value)
@@ -150,6 +152,7 @@ HWND Window_Handle(void)
 }
 
 
+#ifdef _WIN32
 void Post_Event(Uint32 type)
 {
 	if (type != 0) {
@@ -159,6 +162,7 @@ void Post_Event(Uint32 type)
 		SDL_PushEvent(&event);
 	}
 }
+
 
 
 // Windows can end the capture while the window keeps the focus, for a system menu or another
@@ -176,6 +180,7 @@ LRESULT CALLBACK Watch_Messages(HWND window, UINT message, WPARAM wparam, LPARAM
 	}
 	return(result);
 }
+#endif
 
 
 void Handle_SDL_Event(SDL_Event const & sdlevent)
@@ -277,15 +282,19 @@ bool Start_SDL(void)
 
 	Set_Hints();
 
+#ifdef _WIN32
 	// The window class keeps the game's own name, which tools looking for the window use.
 	if (!SDL_RegisterApp("Tiberian Sun", 0, ProgramInstance)) {
 		DebugString("SDL: the window class was not registered: %s\n", SDL_GetError());
 	}
+#endif
 	SDL_SetMainReady();
 
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
 		DebugString("SDL: video did not start: %s\n", SDL_GetError());
+#ifdef _WIN32
 		SDL_UnregisterApp();
+#endif
 		return(false);
 	}
 
@@ -348,13 +357,17 @@ void Main_Window_Destroy(void)
 	if (_Window != nullptr) {
 		SDL_RemoveEventWatch(Watch_Window, nullptr);
 		SDL_RemoveEventWatch(Watch_Keys, nullptr);
+#ifdef _WIN32
 		RemoveWindowSubclass(Window_Handle(), Watch_Messages, WindowSubclass);
+#endif
 		SDL_DestroyWindow(_Window);
 		_Window = nullptr;
 	}
 
 	SDL_Quit();
+#ifdef _WIN32
 	SDL_UnregisterApp();
+#endif
 	_Started = false;
 }
 
@@ -408,7 +421,9 @@ bool Main_Window_Create(bool windowed, int width, int height, MainWindowIcon con
 
 	SDL_AddEventWatch(Watch_Window, nullptr);
 	SDL_AddEventWatch(Watch_Keys, nullptr);
+#ifdef _WIN32
 	SetWindowSubclass(Window_Handle(), Watch_Messages, WindowSubclass, 0);
+#endif
 	_Input.Reset();
 
 	if (!_Unattended) {
@@ -555,20 +570,36 @@ void Main_Window_Pump_Events(void)
 
 void Main_Window_Request_Repaint(void)
 {
+#ifdef _WIN32
 	HWND const window = Window_Handle();
 	if (window != NULL) {
 		InvalidateRect(window, NULL, FALSE);
 	}
+#else
+	if (_Window != nullptr) {
+		SDL_Event event;
+		SDL_zero(event);
+		event.type = SDL_EVENT_WINDOW_EXPOSED;
+		event.window.windowID = SDL_GetWindowID(_Window);
+		SDL_PushEvent(&event);
+	}
+#endif
 }
 
 
-// SDL_RaiseWindow would take the foreground from another program.
+// Windows uses SetFocus because SDL_RaiseWindow would take the foreground from another program.
 void Main_Window_Take_Focus(void)
 {
+#ifdef _WIN32
 	HWND const window = Window_Handle();
 	if (window != NULL) {
 		SetFocus(window);
 	}
+#else
+	if (_Window != nullptr) {
+		SDL_RaiseWindow(_Window);
+	}
+#endif
 }
 
 
@@ -579,18 +610,24 @@ void Main_Window_Capture_Mouse(bool capture)
 	}
 	SDL_CaptureMouse(capture);
 
+#ifdef _WIN32
 	// SDL still records a capture Windows took away, so it does not ask for it again.
 	HWND const window = Window_Handle();
 	if (capture && (SDL_GetWindowFlags(_Window) & SDL_WINDOW_MOUSE_CAPTURE) != 0 && GetCapture() != window) {
 		SetCapture(window);
 	}
+#endif
 }
 
 
 bool Main_Window_Mouse_Captured(void)
 {
+#ifndef _WIN32
+	return(_Window != nullptr && (SDL_GetWindowFlags(_Window) & SDL_WINDOW_MOUSE_CAPTURE) != 0);
+#else
 	HWND const window = Window_Handle();
 	return(window != NULL && GetCapture() == window);
+#endif
 }
 
 

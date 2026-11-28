@@ -25,6 +25,9 @@ set_target_properties(VQALib PROPERTIES
 # The player and the engine have to be built the same way, since the objects end up in one
 # binary and have to agree on the runtime library and the floating-point model.
 target_compile_options(VQALib PRIVATE ${OPENTS_COMPILE_OPTIONS})
+if(NOT WIN32)
+    target_include_directories(VQALib BEFORE PRIVATE "${CMAKE_SOURCE_DIR}/code/compat")
+endif()
 
 target_compile_definitions(VQALib PRIVATE
     WIN32

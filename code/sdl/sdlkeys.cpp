@@ -77,10 +77,12 @@ bool Layout_Position(SDL_Scancode scancode)
 }
 
 
+#ifdef _WIN32
 HKL Layout_Or_Current(HKL layout)
 {
 	return((layout != NULL) ? layout : GetKeyboardLayout(0));
 }
+#endif
 
 
 // The remaining keys take the code Windows gives the same position on a US layout.
@@ -135,6 +137,7 @@ int Position_Key(SDL_Scancode scancode)
 		case SDL_SCANCODE_UP:				return(VK_UP);
 		case SDL_SCANCODE_NUMLOCKCLEAR:		return(VK_NUMLOCK);
 		case SDL_SCANCODE_APPLICATION:		return(VK_APPS);
+#ifdef _WIN32
 		case SDL_SCANCODE_HELP:				return(VK_HELP);
 		case SDL_SCANCODE_SELECT:			return(VK_SELECT);
 		case SDL_SCANCODE_EXECUTE:			return(VK_EXECUTE);
@@ -147,6 +150,9 @@ int Position_Key(SDL_Scancode scancode)
 		case SDL_SCANCODE_MEDIA_PREVIOUS_TRACK:	return(VK_MEDIA_PREV_TRACK);
 		case SDL_SCANCODE_MEDIA_STOP:		return(VK_MEDIA_STOP);
 		case SDL_SCANCODE_MEDIA_PLAY_PAUSE:	return(VK_MEDIA_PLAY_PAUSE);
+#else
+		case SDL_SCANCODE_CLEAR:			return(VK_CLEAR);
+#endif
 		case SDL_SCANCODE_LCTRL:
 		case SDL_SCANCODE_RCTRL:			return(VK_CONTROL);
 		case SDL_SCANCODE_LSHIFT:
@@ -164,12 +170,23 @@ int Position_Key(SDL_Scancode scancode)
 
 int Virtual_Key_From_SDL(SDL_Scancode scancode, SDL_Keycode keycode, SDL_Keymod modifiers, Uint16 raw, HKL layout)
 {
+#ifndef _WIN32
+	(void)raw;
+	(void)layout;
+#endif
 	int key = Keypad_Key(scancode, modifiers);
 	if (key >= 0) {
 		return(key);
 	}
 
 	if (Layout_Position(scancode)) {
+#ifndef _WIN32
+		// SDL already resolved the layout's character into the keycode.
+		key = Layout_Key(keycode);
+		if (key != 0) {
+			return(key);
+		}
+#else
 		// Some layouts give an unused key 0xFF, which is no key.
 		if (raw != 0) {
 			key = (int)MapVirtualKeyExW(raw, MAPVK_VSC_TO_VK_EX, Layout_Or_Current(layout));
@@ -182,6 +199,7 @@ int Virtual_Key_From_SDL(SDL_Scancode scancode, SDL_Keycode keycode, SDL_Keymod 
 		if (key != 0) {
 			return(key);
 		}
+#endif
 	}
 
 	return(Position_Key(scancode));
@@ -208,6 +226,7 @@ static int Scancode_Of(int virtualkey)
 
 std::string Virtual_Key_Name(int virtualkey, HKL layout)
 {
+	(void)layout;
 	if (virtualkey <= 0) {
 		return(std::string());
 	}
@@ -220,7 +239,16 @@ std::string Virtual_Key_Name(int virtualkey, HKL layout)
 	}
 
 	int const scancode = Scancode_Of(virtualkey);
-	if (scancode == SDL_SCANCODE_UNKNOWN || Layout_Position((SDL_Scancode)scancode)) {
+	if (scancode == SDL_SCANCODE_UNKNOWN) {
+		return(std::string());
+	}
+
+#ifndef _WIN32
+	// SDL names a layout key with the character it prints; the name covers other keys.
+	char const * name = SDL_GetKeyName(SDL_GetKeyFromScancode((SDL_Scancode)scancode, SDL_KMOD_NONE, false));
+	return((name != nullptr) ? name : "");
+#else
+	if (Layout_Position((SDL_Scancode)scancode)) {
 
 		// The top bit marks a dead key, which still prints its accent.
 		UINT const character = MapVirtualKeyExW((UINT)virtualkey, MAPVK_VK_TO_CHAR, Layout_Or_Current(layout)) & 0x7FFFFFFF;
@@ -236,10 +264,7 @@ std::string Virtual_Key_Name(int virtualkey, HKL layout)
 		}
 	}
 
-	if (scancode == SDL_SCANCODE_UNKNOWN) {
-		return(std::string());
-	}
-
 	char const * name = SDL_GetKeyName(SDL_GetKeyFromScancode((SDL_Scancode)scancode, SDL_KMOD_NONE, false));
 	return((name != nullptr) ? name : "");
+#endif
 }
