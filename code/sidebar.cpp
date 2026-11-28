@@ -1798,27 +1798,59 @@ bool SidebarClass::StripClass::AI(KeyNumType & input, Point2D const & xy)
 /// <param name="name">The name to place, swapped for a description when there are three parts.</param>
 /// <param name="cost">The price to place.</param>
 /// <param name="description">The description, when the text has room for one.</param>
-static std::string Fill_In_Money_Text(char const * format, std::string_view name, int cost, std::string_view description)
+static std::string Fill_In_Money_Text(std::string const & format, std::string const & name, int cost, std::string const & description)
 {
-	std::string const text = (format != NULL) ? format : "";
-	if (text.empty()) {
-		return(text);
+	if (format.empty()) {
+		return(format);
 	}
 
-	if (text.find("{}") != std::string::npos) {
+	/*
+	 * The engine's own language file writes these lines with std::format placeholders, always
+	 * name first and price second. A library built for the retail game carries the printf forms
+	 * instead, and they do not agree on what the first conversion takes: its price line is
+	 * "$%d" with no name at all. So the conversions are matched to the arguments they ask for,
+	 * rather than the arguments being handed over in a fixed order.
+	 */
+	if (format.find("{}") != std::string::npos) {
 		if (description.empty()) {
-			return(std::vformat(text, std::make_format_args(name, cost)));
+			return(std::vformat(format, std::make_format_args(name, cost)));
 		}
-		return(std::vformat(text, std::make_format_args(name, cost, description)));
+		return(std::vformat(format, std::make_format_args(name, cost, description)));
 	}
 
-	char buffer[512];
-	if (description.empty()) {
-		std::snprintf(buffer, sizeof(buffer), text.c_str(), std::string(name).c_str(), cost);
-	} else {
-		std::snprintf(buffer, sizeof(buffer), text.c_str(), std::string(name).c_str(), cost, std::string(description).c_str());
+	std::string text;
+	bool used_name = false;
+	bool used_description = false;
+
+	for (std::size_t index = 0; index < format.size(); index++) {
+		char const c = format[index];
+		if (c != '%' || index + 1 >= format.size()) {
+			text.push_back(c);
+			continue;
+		}
+
+		char const conversion = format[++index];
+		if (conversion == '%') {
+			text.push_back('%');
+		} else if (conversion == 'd' || conversion == 'i' || conversion == 'u') {
+			text += std::to_string(cost);
+		} else if (conversion == 's') {
+			// The price line names the object first; the description comes only when the line
+			// has a second string conversion to put it in.
+			if (!used_name) {
+				used_name = true;
+				text += name;
+			} else if (!used_description) {
+				used_description = true;
+				text += description;
+			}
+		} else {
+			text.push_back('%');
+			text.push_back(conversion);
+		}
 	}
-	return(std::string(buffer));
+
+	return(text);
 }
 
 /// <summary>
@@ -1840,12 +1872,21 @@ char const * SidebarClass::StripClass::Help_Text(int id)
 			if (Buildables[i].BuildableType == RTTI_SPECIAL) {
 				auto superweapon = SuperWeaponTypes[Buildables[i].BuildableID];
 
+				/*
+				 * The strings come out of a small cache that other callers share, so they are
+				 * copied out before anything else asks for one: a pointer kept across a second
+				 * Fetch_String can end up naming whichever text the cache reused its slot for.
+				 */
+				std::string const fullName{superweapon->Full_Name()};
+
 				if (superweapon->Description.empty()) {
-					return(superweapon->Full_Name());
+					text = fullName;
+					return(text.c_str());
 				}
 
-				std::string_view fullName = superweapon->Full_Name();
-				text = std::vformat(Fetch_String(TXT_SUPERWEAPON_TOOLTIP), std::make_format_args(fullName, superweapon->Description));
+				std::string const description{superweapon->Description};
+				std::string const format{Fetch_String(TXT_SUPERWEAPON_TOOLTIP)};
+				text = Fill_In_Money_Text(format, fullName, 0, description);
 				return(text.c_str());
 			}
 
@@ -1854,11 +1895,12 @@ char const * SidebarClass::StripClass::Help_Text(int id)
 				return(NULL);
 			}
 
-			std::string_view fullName = choice->Full_Name();
-			int cost = choice->Cost_Of(PlayerPtr);
+			std::string const fullName{choice->Full_Name()};
+			std::string const description{choice->Description};
+			std::string const format{Fetch_String(TXT_MONEY_FORMAT_1)};
+			int const cost = choice->Cost_Of(PlayerPtr);
 
-			text = Fill_In_Money_Text(Fetch_String(TXT_MONEY_FORMAT_1), fullName, cost, choice->Description);
-
+			text = Fill_In_Money_Text(format, fullName, cost, description);
 			return(text.c_str());
 		}
 	}

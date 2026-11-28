@@ -21,6 +21,9 @@
 #include <cstring>
 
 #include "vector.h"
+#include "gadget.h"
+#include "sidebar.h"
+#include "_map.h"
 #include <string>
 
 
@@ -36,6 +39,7 @@ namespace
 	WarpKind Request = WARP_NONE;
 	std::string RequestArgument;
 	bool AuditRequested = false;
+	bool ReplacesMenu = false;
 }
 
 
@@ -56,6 +60,7 @@ void Warp::Parse(char const * argument)
 			strncpy(Debug_ScenarioName, name, DEBUG_SCENARIO_NAME_MAX - 1);
 			Debug_ScenarioName[DEBUG_SCENARIO_NAME_MAX - 1] = '\0';
 			Debug_ForceScenario = true;
+			ReplacesMenu = true;
 			Request = WARP_MISSION;
 			RequestArgument = name;
 			DebugString("[Warp] starting the scenario %s directly.\n", name);
@@ -66,6 +71,7 @@ void Warp::Parse(char const * argument)
 	if (strnicmp(argument, load_save, strlen(load_save)) == 0) {
 		char const * name = argument + strlen(load_save);
 		if (*name != '\0') {
+			ReplacesMenu = true;
 			Request = WARP_LOAD_SAVE;
 			RequestArgument = name;
 			DebugString("[Warp] will load the saved game %s.\n", name);
@@ -92,6 +98,15 @@ void Warp::Parse(char const * argument)
 bool Warp::Is_Requested(void)
 {
 	return(Request != WARP_NONE);
+}
+
+
+/// <summary>
+/// Does the warp start a game itself? A run like that skips the front end and its movies.
+/// </summary>
+bool Warp::Replaces_Menu(void)
+{
+	return(ReplacesMenu);
 }
 
 
@@ -144,12 +159,34 @@ void Warp::Audit_Triggers(void)
 
 	DebugString("[Warp] AUDIT: %d tags, %d triggers, %d in chains, %d without a type.\n",
 		tags, triggers, linked, untyped);
+
+	/*
+	 * The build strip's tooltips go through the same paths as the money text, so they are
+	 * reported here: a price that changes between two reads is a pointer into a shared cache,
+	 * not a formatting problem.
+	 */
+	for (int slot = 0; slot < 8; slot++) {
+		for (int pass = 0; pass < 2; pass++) {
+			char const * tip = Map.Help_Text(SidebarClass::GADGET_CAMEO + slot);
+			DebugString("[Warp] cameo %d tip %d: %s\n", slot, pass, tip != NULL ? tip : "(none)");
+		}
+	}
 }
 
 
 bool Warp::Apply(bool & gameloaded)
 {
-	switch (Request) {
+	/*
+	 * A warp is used once. Leaving the request standing would apply it again the next time the
+	 * front end is entered, which is exactly when a match ends: the game would reload the save
+	 * and look like it had restarted itself.
+	 */
+	WarpKind const request = Request;
+	Request = WARP_NONE;
+	std::string const argument = RequestArgument;
+	RequestArgument.clear();
+
+	switch (request) {
 		case WARP_LIST:
 			List_Scenarios_And_Saves();
 			return(false);
@@ -157,9 +194,9 @@ bool Warp::Apply(bool & gameloaded)
 		case WARP_LOAD_SAVE: {
 			// Load_Game names the file inside the saved games folder itself, so it takes the
 			// bare name the save dialog hands it.
-			std::string const path = Saved_Game_Name(RequestArgument.c_str());
+			std::string const path = Saved_Game_Name(argument.c_str());
 			DebugString("[Warp] loading %s.\n", path.c_str());
-			if (!Load_Game(RequestArgument.c_str())) {
+			if (!Load_Game(argument.c_str())) {
 				DebugString("[Warp] the saved game %s could not be loaded.\n", path.c_str());
 				return(false);
 			}

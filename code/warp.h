@@ -35,6 +35,11 @@ namespace Warp
 	bool Is_Requested(void);
 
 	/// <summary>
+	/// Does the warp start a game itself? Such a run skips the front end and its movies.
+	/// </summary>
+	bool Replaces_Menu(void);
+
+	/// <summary>
 	/// Carries out what the switch asked for, once the front end would otherwise be entered.
 	/// </summary>
 	/// <param name="gameloaded">Set when a saved game is now loaded and the start-up path must
