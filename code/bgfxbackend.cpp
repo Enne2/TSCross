@@ -411,6 +411,9 @@ bool Backend_Init(NativeWindow const & window, int drawablewidth, int drawablehe
 		return(false);
 	}
 
+	// Flush deferred program creation while the renderer and its shaders are still valid.
+	bgfx::frame();
+
 	_Initialized = true;
 	return(true);
 }

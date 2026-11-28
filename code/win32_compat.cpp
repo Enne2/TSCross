@@ -65,6 +65,13 @@ struct Compat_Handle
 	int signaled;
 	char name[512];
 	LONG font_height;
+	// DIB section record: CreateDIBSection fills this, GetObjectA answers from it.
+	LONG dib_width = 0;
+	LONG dib_height = 0;
+	int dib_bpp = 0;
+	size_t dib_row_bytes = 0;
+	BITMAPINFOHEADER dib_header {};
+	void *dib_bits = nullptr;
 };
 
 static Compat_Handle *As_Handle(HANDLE h, DWORD kind)
@@ -1401,12 +1408,41 @@ BOOL DeleteObject(HGDIOBJ obj) { if (obj != nullptr) CloseHandle(obj); return TR
 BOOL GdiFlush(void) { return TRUE; }
 HBITMAP CreateDIBSection(HDC, const BITMAPINFO *info, UINT, void **bits, HANDLE, DWORD)
 {
-	if (bits != nullptr) {
-		const size_t stride = info != nullptr ? (size_t)info->bmiHeader.biWidth * 4 : 1024;
-		const size_t height = info != nullptr ? (size_t)info->bmiHeader.biHeight : 768;
-		*bits = std::calloc(stride * (height == 0 ? 1 : height), 1);
+	if (bits == nullptr) return (HBITMAP)Dummy_Handle();
+
+	/*
+	 * The engine asks for its own 16-bit 565 surface with a negative height (top row
+	 * first). Size the allocation the way Windows does: rows rounded up to four bytes.
+	 */
+	if (info == nullptr || info->bmiHeader.biSize != sizeof(BITMAPINFOHEADER)) {
+		*bits = nullptr;
+		return nullptr;
 	}
-	return (HBITMAP)Dummy_Handle();
+
+	LONG const width = info->bmiHeader.biWidth;
+	LONG const height_signed = info->bmiHeader.biHeight;
+	int const bpp = info->bmiHeader.biBitCount;
+	LONG const height = height_signed > 0 ? height_signed : -height_signed;
+	if (width <= 0 || height <= 0 || bpp <= 0 || bpp > 64) {
+		*bits = nullptr;
+		return nullptr;
+	}
+
+	size_t const row_bytes = (((size_t)width * bpp + 31) / 32) * 4;
+	size_t const bytes = row_bytes * (size_t)height;
+	*bits = std::calloc(bytes, 1);
+	if (*bits == nullptr) return nullptr;
+
+	auto *h = new Compat_Handle();
+	h->kind = CK_DUMMY;
+	h->fd = -1;
+	h->dib_width = width;
+	h->dib_height = height_signed;
+	h->dib_bpp = bpp;
+	h->dib_row_bytes = row_bytes;
+	h->dib_header = info->bmiHeader;
+	h->dib_bits = *bits;
+	return (HBITMAP)h;
 }
 HBITMAP CreateCompatibleBitmap(HDC, int, int) { return (HBITMAP)Dummy_Handle(); }
 HFONT CreateFontA(int, int, int, int, int, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, LPCSTR) { return (HFONT)Dummy_Handle(); }
@@ -1622,6 +1658,28 @@ BOOL RestoreDC(HDC, int) { return TRUE; }
 int GetObjectA(HGDIOBJ obj, int size, void *data)
 {
 	if (data == nullptr || size <= 0) return 0;
+
+	/*
+	 * A DIB section query wants the record back with the row pitch it will actually
+	 * see, so the surface picks up the four-byte-rounded stride rather than guessing.
+	 */
+	if (size == (int)sizeof(DIBSECTION) && obj != nullptr) {
+		auto *h = static_cast<Compat_Handle *>(obj);
+		if (h->kind == CK_DUMMY && h->dib_width > 0) {
+			auto *section = static_cast<DIBSECTION *>(data);
+			std::memset(section, 0, sizeof(*section));
+			section->dsBm.bmType = 0;
+			section->dsBm.bmWidth = h->dib_width;
+			section->dsBm.bmHeight = h->dib_height;
+			section->dsBm.bmWidthBytes = h->dib_row_bytes;
+			section->dsBm.bmPlanes = 1;
+			section->dsBm.bmBitsPixel = h->dib_bpp;
+			section->dsBmih = h->dib_header;
+			section->dsBm.bmBits = h->dib_bits;
+			return (int)sizeof(DIBSECTION);
+		}
+	}
+
 	auto *h = As_Handle(obj, CK_DUMMY);
 	if (size >= (int)sizeof(LOGFONT)) {
 		auto *font = static_cast<LOGFONT *>(data);
