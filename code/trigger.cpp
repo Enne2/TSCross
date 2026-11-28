@@ -48,6 +48,7 @@
 
 #include "ccrand.h"
 #include "crc.h"
+#include "dbgprint.h"
 #include "globals.h"
 #include "house.h"
 #include "houstype.h"
@@ -207,7 +208,9 @@ void TriggerClass::Reset_Global_Linked_Timed_Events(int global)
 {
 	TriggerClass * tp = this;
 	while (tp != NULL) {
-		if (tp->Class->Is_Linked_To_Global(global)) {
+		if (tp->Class == NULL) {
+			DebugString("[Trigger] a trigger in a tied chain has no type; its timed events are skipped\n");
+		} else if (tp->Class->Is_Linked_To_Global(global)) {
 			tp->Reset_All_Timed_Events();
 		}
 		tp = tp->LinkedTo;
@@ -225,7 +228,15 @@ void TriggerClass::Reset_Local_Linked_Timed_Events(int local)
 {
 	TriggerClass * tp = this;
 	while (tp != NULL) {
-		if (tp->Class->Is_Linked_To_Local(local)) {
+		/*
+		 * An event for a local variable springs from the houses' own logic, which runs the
+		 * chain of every tag in the scenario. A trigger whose type did not come back with the
+		 * save has no chains to walk, and dereferencing it here takes the game down in the
+		 * middle of a mission rather than skipping one trigger.
+		 */
+		if (tp->Class == NULL) {
+			DebugString("[Trigger] a trigger in a tied chain has no type; its timed events are skipped\n");
+		} else if (tp->Class->Is_Linked_To_Local(local)) {
 			tp->Reset_All_Timed_Events();
 		}
 		tp = tp->LinkedTo;

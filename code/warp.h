@@ -18,6 +18,7 @@
 ///   -WARP=MISSION:&lt;map&gt;    start that scenario, no menu, no briefing
 ///   -WARP=LOADSAVE:&lt;file&gt;   load that saved game and play it
 ///   -WARP=LIST             list the scenarios and saved games this install offers, then exit
+///   -WARP=AUDIT            report the trigger chains once a scenario runs
 ///
 /// A relative map or save name is taken from the game's folders, so a name alone works.
 /// </summary>
@@ -40,4 +41,15 @@ namespace Warp
 	/// not load a scenario of its own.</param>
 	/// <returns>bool; Can the game go on? False ends the process, as a refusal does.</returns>
 	bool Apply(bool & gameloaded);
+
+	/// <summary>
+	/// Was -WARP=AUDIT given? It adds a report of the trigger chains to whatever the run does.
+	/// </summary>
+	bool Is_Audit_Requested(void);
+
+	/// <summary>
+	/// Reports the trigger chains of the running scenario and how many triggers lost their
+	/// type across a load. Called once play begins, when AUDIT was asked for.
+	/// </summary>
+	void Audit_Triggers(void);
 }

@@ -1327,6 +1327,12 @@ restart:
 		Map.Activate(1);
 	}
 
+	// -WARP=AUDIT reports the trigger chains now that the scenario's tags exist, whether the
+	// scenario came from the front end, a save or a mission warp.
+	if (Warp::Is_Audit_Requested()) {
+		Warp::Audit_Triggers();
+	}
+
 	Map.Flag_To_Redraw();
 	Call_Back();
 

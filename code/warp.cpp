@@ -15,8 +15,12 @@
 #include "gamedirs.h"
 #include "globals.h"
 #include "saveload.h"
+#include "tag.h"
+#include "trigger.h"
 
 #include <cstring>
+
+#include "vector.h"
 #include <string>
 
 
@@ -31,6 +35,7 @@ namespace
 
 	WarpKind Request = WARP_NONE;
 	std::string RequestArgument;
+	bool AuditRequested = false;
 }
 
 
@@ -68,6 +73,12 @@ void Warp::Parse(char const * argument)
 		return;
 	}
 
+	if (stricmp(argument, "-WARP=AUDIT") == 0) {
+		AuditRequested = true;
+		DebugString("[Warp] the trigger chains will be reported once a scenario runs.\n");
+		return;
+	}
+
 	if (stricmp(argument, "-WARP=LIST") == 0) {
 		Request = WARP_LIST;
 		DebugString("[Warp] listing the scenarios and saved games.\n");
@@ -101,6 +112,38 @@ static void List_Scenarios_And_Saves(void)
 	for (std::string const & name : saves) {
 		DebugString("  %s\n", name.c_str());
 	}
+}
+
+
+bool Warp::Is_Audit_Requested(void)
+{
+	return(AuditRequested);
+}
+
+
+/// <summary>
+/// Reports triggers whose type did not survive a load, which is what a tied chain would walk
+/// through and dereference. Called once the scenario is running.
+/// </summary>
+void Warp::Audit_Triggers(void)
+{
+	int tags = Tags.Count();
+	int triggers = 0;
+	int untyped = 0;
+	int linked = 0;
+
+	for (int index = 0; index < tags; index++) {
+		TagClass * tag = Tags[index];
+		if (tag == NULL) continue;
+		for (TriggerClass * tp = tag->Trigger; tp != NULL; tp = tp->LinkedTo) {
+			triggers++;
+			if (tp->LinkedTo != NULL) linked++;
+			if (tp->Class == NULL) untyped++;
+		}
+	}
+
+	DebugString("[Warp] AUDIT: %d tags, %d triggers, %d in chains, %d without a type.\n",
+		tags, triggers, linked, untyped);
 }
 
 

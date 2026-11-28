@@ -346,7 +346,15 @@ void TagClass::Delete_All(void)
 /// <param name="global">The global flag that just changed.</param>
 void TagClass::Timer_Global_Reset(int global)
 {
-	Trigger->Reset_Global_Linked_Timed_Events(global);
+	/*
+	 * A tag whose triggers have all detached keeps no chain to walk. Calling the chain head
+	 * through a null pointer is undefined, and the compiler is entitled to drop the null test
+	 * inside the walk on that basis, which is what turned this into a crash in the middle of a
+	 * mission when a variable changed.
+	 */
+	if (Trigger != NULL) {
+		Trigger->Reset_Global_Linked_Timed_Events(global);
+	}
 }
 
 
@@ -356,7 +364,9 @@ void TagClass::Timer_Global_Reset(int global)
 /// <param name="local">The local variable that just changed.</param>
 void TagClass::Timer_Local_Reset(int local)
 {
-	Trigger->Reset_Local_Linked_Timed_Events(local);
+	if (Trigger != NULL) {
+		Trigger->Reset_Local_Linked_Timed_Events(local);
+	}
 }
 
 

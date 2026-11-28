@@ -1786,6 +1786,41 @@ bool SidebarClass::StripClass::AI(KeyNumType & input, Point2D const & xy)
 }
 
 
+
+/// <summary>
+/// Fills in a text the language file supplies, whichever placeholder style it uses.
+/// The strings in this engine are written with std::format placeholders, but a language
+/// library built for the retail game carries the printf forms instead, and formatting one with
+/// std::format leaves its placeholders in the text. Deciding on the string itself keeps a name
+/// and its price right with either library.
+/// </summary>
+/// <param name="format">The text to fill in.</param>
+/// <param name="name">The name to place, swapped for a description when there are three parts.</param>
+/// <param name="cost">The price to place.</param>
+/// <param name="description">The description, when the text has room for one.</param>
+static std::string Fill_In_Money_Text(char const * format, std::string_view name, int cost, std::string_view description)
+{
+	std::string const text = (format != NULL) ? format : "";
+	if (text.empty()) {
+		return(text);
+	}
+
+	if (text.find("{}") != std::string::npos) {
+		if (description.empty()) {
+			return(std::vformat(text, std::make_format_args(name, cost)));
+		}
+		return(std::vformat(text, std::make_format_args(name, cost, description)));
+	}
+
+	char buffer[512];
+	if (description.empty()) {
+		std::snprintf(buffer, sizeof(buffer), text.c_str(), std::string(name).c_str(), cost);
+	} else {
+		std::snprintf(buffer, sizeof(buffer), text.c_str(), std::string(name).c_str(), cost, std::string(description).c_str());
+	}
+	return(std::string(buffer));
+}
+
 /// <summary>
 /// Fetches the tooltip text for one of the strip's cameos.
 /// This routine composes the name and cost line that appears when the mouse lingers over a
@@ -1822,11 +1857,7 @@ char const * SidebarClass::StripClass::Help_Text(int id)
 			std::string_view fullName = choice->Full_Name();
 			int cost = choice->Cost_Of(PlayerPtr);
 
-			if (choice->Description.empty()) {
-				text = std::vformat(Fetch_String(TXT_MONEY_FORMAT_1), std::make_format_args(fullName, cost));
-			} else {
-				text = std::vformat(Fetch_String(TXT_MONEY_FORMAT_2), std::make_format_args(fullName, cost, choice->Description));
-			}
+			text = Fill_In_Money_Text(Fetch_String(TXT_MONEY_FORMAT_1), fullName, cost, choice->Description);
 
 			return(text.c_str());
 		}
