@@ -148,8 +148,24 @@ Run it against a Tiberian Sun 2.03 installation (the freeware release from 2010 
 cd build/native32/bin && ./Game -DATADIR=/path/to/TiberianSun
 ```
 
-For a headless smoke test, `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy` runs the startup path
-without a display.
+For a headless run, point the game at a virtual display. Two environment details decide whether
+it starts at all on this kind of distribution:
+
+- A 32-bit process needs a **32-bit Vulkan ICD**. A session that exports
+  `VK_ICD_FILENAMES` with the x86-64 JSON makes `vkCreateInstance` return
+  `VK_ERROR_INCOMPATIBLE_DRIVER`; bgfx then falls back to OpenGL, where Mesa 26.2.6 crashes in its
+  GLSL front end while the shader cache recompiles the overlay program. Setting
+  `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.i686.json` keeps the renderer on Vulkan.
+- An X server writes its lock file into `$TMPDIR`. Where the user quota on `/tmp` is exhausted,
+  point `TMPDIR` at a directory on disk before starting `Xvfb`.
+
+A rendered map without a window is a good check that the whole path works:
+
+```bash
+./Game -DATADIR=/path/to/TiberianSun -CAPTUREMAP=fsgdi01.map -CAPTUREOUT=/tmp/map.png
+```
+
+The run exits with a PNG of the map drawn by the engine's own renderer.
 
 ## Remaining work for other architectures
 

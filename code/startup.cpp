@@ -600,9 +600,10 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 
 		std::string uidirectory = path;
 		if (!uidirectory.empty() && uidirectory.back() != '\\' && uidirectory.back() != '/') {
-			uidirectory += '\\';
+			uidirectory += std::filesystem::path::preferred_separator;
 		}
-		uidirectory += "ui\\";
+		uidirectory += "ui";
+		uidirectory += std::filesystem::path::preferred_separator;
 		CDFileClass::Add_Search_Drive(uidirectory.c_str());
 
 		CDFileClass *cfile = new CDFileClass(DeploymentConfig.SettingsFile.c_str());

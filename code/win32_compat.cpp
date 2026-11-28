@@ -15,6 +15,7 @@
 #include <cwchar>
 
 #include <dirent.h>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <fnmatch.h>
 #include <pthread.h>
@@ -1086,8 +1087,28 @@ std::string Find_Library_Path(std::string const &name)
 
 } // namespace
 
-HMODULE GetModuleHandleA(LPCSTR) { return (HMODULE)(intptr_t)-1; }
-HMODULE GetModuleHandleW(LPCWSTR) { return (HMODULE)(intptr_t)-1; }
+/*
+ * The engine treats the handle of the running module as the base address of its image and
+ * reads a PE header there to measure it. A native build has no PE header, so the handle is
+ * the base of this ELF mapping: readable, and its first bytes are not an MZ signature, which
+ * makes the engine's probe fail closed instead of walking a pointer it was handed.
+ */
+static void *Own_Module_Base(void)
+{
+	static void *base = nullptr;
+	if (base == nullptr) {
+		Dl_info info;
+		if (dladdr((void *)(uintptr_t)&Own_Module_Base, &info) != 0 && info.dli_fbase != nullptr) {
+			base = info.dli_fbase;
+		} else {
+			base = (void *)(uintptr_t)&Own_Module_Base;
+		}
+	}
+	return base;
+}
+
+HMODULE GetModuleHandleA(LPCSTR) { return (HMODULE)Own_Module_Base(); }
+HMODULE GetModuleHandleW(LPCWSTR) { return (HMODULE)Own_Module_Base(); }
 
 static char const *Module_Path(HMODULE module)
 {
