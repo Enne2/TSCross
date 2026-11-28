@@ -318,17 +318,6 @@ static void Present(void)
 		return;
 	}
 
-	/*
-	 * The frame rate readout is drawn into the surface that is about to be uploaded, so it lands
-	 * on the frame itself rather than needing a second pass over the overlay. It asks for the
-	 * upload it is drawn on, which is what a debug readout is for.
-	 */
-	if (DebugFPS::Enabled() && VisibleSurface != NULL) {
-		DebugFPS::Frame();
-		DebugFPS::Draw(*VisibleSurface);
-		_Dirty.Mark_Game();
-	}
-
 	VideoDirtySnapshotType snapshot = _Dirty.Consume();
 
 	DSurface * surface = (DSurface *)VisibleSurface;
@@ -339,6 +328,18 @@ static void Present(void)
 	}
 
 	_LastPresentTime = timeGetTime();
+
+	/*
+	 * The frame rate readout counts every present that reaches the screen and draws itself into
+	 * the surface the upload is about to read, so it costs one small blit and never asks for an
+	 * upload of its own: with nothing else dirty the number simply holds its last value.
+	 */
+	if (DebugFPS::Enabled()) {
+		DebugFPS::Frame();
+		if (snapshot.Upload) {
+			DebugFPS::Draw(*surface);
+		}
+	}
 
 	_Presenting = true;
 	bool presented = Backend_Present(pixels, surface->Stride(), _ScaleInfo.DestX, _ScaleInfo.DestY, _ScaleInfo.DestWidth, _ScaleInfo.DestHeight, Backend_Scale_Mode());
