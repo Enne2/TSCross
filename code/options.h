@@ -87,6 +87,7 @@ class OptionsClass {
 		 */
 		int ScrollMethod;
 		int ScrollRate;					// Distance to scroll.
+		int ScrollPace;					// Scroll steps per second the tables are paced at.
 		bool AutoScroll;				// Does map autoscroll?
 
 		/*

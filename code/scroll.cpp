@@ -77,13 +77,20 @@ extern FacingType Facing_Between_Points(Point2D const & pt1, Point2D const & pt2
 
 CDTimerClass<SystemTimerClass> ScrollClass::Counter;
 
-// Steps from the scroll tables are paced off the clock at this rate, not off the frames drawn.
-#define	SCROLL_STEPS_PER_SECOND	60
+// Steps from the scroll tables are paced off the clock. The rate is Options.ScrollPace, which
+// defaults to the sixty steps a second the original game took on a machine that drew sixty
+// frames a second; a player who wants the map to travel faster raises it.
 
 // Caps what a poll may cover, so a wait on a dialog or a load does not return as one long jump.
-#define	MAX_SCROLL_STEPS_PER_POLL	4.0
+// It is a quarter of a second of steps, which leaves ordinary slow frames untouched.
+#define	MAX_SCROLL_SECONDS_PER_POLL	0.25
 
 static unsigned int _LastScrollPollTime = 0;
+
+// Sixteenth-of-a-second ticks the last poll covered. The inertia ramp and its decay advance by
+// elapsed time rather than by poll, so the map takes the same time to reach full speed whatever
+// the frame rate is.
+static int _ScrollTicksThisPoll = 1;
 static double _ScrollFraction = 0.0;
 
 // Sub-pixel parts of a scaled step, which truncation would otherwise drop at every poll.
@@ -509,17 +516,18 @@ void ScrollClass::Scroll_Edge(Point2D const & point)
 					_EdgeScrollRemainder = scaled - distance;
 					Scroll_Map(facing, distance, true);
 
-					if (Counter == 0 && player_scrolled) {
-						Counter = SCROLL_DELAY;
-						Inertia++;
+					if (player_scrolled) {
+						Inertia += _ScrollTicksThisPoll;
+						if (Inertia > 8) {
+							Inertia = 8;
+						}
 					}
 				}
 			}
 			if (!player_scrolled) {
-				if (!Counter) {
-					Inertia--;
-					if (Inertia<0) Inertia++;
-					Counter = SCROLL_DELAY;
+				Inertia -= _ScrollTicksThisPoll;
+				if (Inertia < 0) {
+					Inertia = 0;
 				}
 			}
 		}
@@ -536,7 +544,10 @@ void ScrollClass::Scroll_AI(void)
 	unsigned int now = Get_Game_Time();
 	_ScrollFraction = 0.0;
 	if (_LastScrollPollTime != 0) {
-		_ScrollFraction = std::min((now - _LastScrollPollTime) * (SCROLL_STEPS_PER_SECOND / 1000.0), MAX_SCROLL_STEPS_PER_POLL);
+		unsigned int const elapsed = now - _LastScrollPollTime;
+		double const pace = (double)Options.ScrollPace;
+		_ScrollFraction = std::min(elapsed * (pace / 1000.0), pace * MAX_SCROLL_SECONDS_PER_POLL);
+		_ScrollTicksThisPoll = std::clamp((int)(elapsed / TIMER_TICK_MILLISECONDS), 1, 8);
 	}
 	_LastScrollPollTime = now;
 

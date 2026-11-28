@@ -114,6 +114,7 @@ OptionsClass::OptionsClass(void) :
 	Difficulty(DIFF_NORMAL),
 	GameSpeed(3),
 	ScrollRate(3),
+	ScrollPace(60),
 	SoundVolume(.7f),
 	VoiceVolume(1.0f),
 	ScoreVolume(.5f),
@@ -381,6 +382,11 @@ void OptionsClass::Load_Settings(void)
 	ScrollRate = ConfigINI.Get_Int("Options", "ScrollRate", ScrollRate);
 	DebugString("ScrollRate = %d\n", ScrollRate);
 
+	// Steps per second the scroll tables are paced at. The engine takes sixty, which is the
+	// speed of the original game on a machine that drew sixty frames a second.
+	ScrollPace = std::clamp(ConfigINI.Get_Int("Options", "ScrollPace", ScrollPace), 20, 300);
+	DebugString("ScrollPace = %d steps per second\n", ScrollPace);
+
 	AutoScroll = ConfigINI.Get_Bool("Options", "AutoScroll", AutoScroll);
 	DebugString("AutoScroll is %s\n", AutoScroll == true ? "ON" : "OFF");
 
@@ -484,6 +490,7 @@ void OptionsClass::Save_Settings (void)
 	ConfigINI.Put_Int("Options", "Difficulty", Difficulty);
 	ConfigINI.Put_Int("Options", "ScrollMethod", ScrollMethod);
 	ConfigINI.Put_Int("Options", "ScrollRate", ScrollRate);
+	ConfigINI.Put_Int("Options", "ScrollPace", ScrollPace);
 	ConfigINI.Put_Bool("Options", "AutoScroll", AutoScroll);
 	ConfigINI.Put_Bool("Options", "BitmapSystemFont", BitmapSystemFont);
 	ConfigINI.Put_Int("Options", "DetailLevel", DetailLevel);
