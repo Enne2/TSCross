@@ -374,9 +374,15 @@ bool Backend_Init(NativeWindow const & window, int drawablewidth, int drawablehe
 			break;
 	}
 
+	DebugString("[Backend] init: renderer=%u window=%p display=%p size=%dx%d type=%d\n",
+				(unsigned)init.type, init.swapChain.nwh, init.swapChain.ndt,
+				drawablewidth, drawableheight, (int)window.Type);
+
 	if (!bgfx::init(init)) {
+		DebugString("[Backend] bgfx::init failed\n");
 		return(false);
 	}
+	DebugString("[Backend] bgfx running on %s\n", bgfx::getRendererName(bgfx::getRendererType()));
 
 	_VertexLayout.begin()
 		.add(bgfx::Attrib::Position, 2, bgfx::AttribType::Float)
@@ -389,6 +395,8 @@ bool Backend_Init(NativeWindow const & window, int drawablewidth, int drawablehe
 	bgfx::ShaderHandle fragmentshader = bgfx::createEmbeddedShader(_EmbeddedShaders, type, "fs_ocornut_imgui");
 
 	if (!bgfx::isValid(vertexshader) || !bgfx::isValid(fragmentshader)) {
+		DebugString("[Backend] embedded shaders invalid for %s (vs=%u fs=%u)\n",
+					bgfx::getRendererName(type), (unsigned)vertexshader.idx, (unsigned)fragmentshader.idx);
 		bgfx::shutdown();
 		return(false);
 	}
@@ -397,6 +405,8 @@ bool Backend_Init(NativeWindow const & window, int drawablewidth, int drawablehe
 	_TextureSampler = bgfx::createUniform("s_tex", bgfx::UniformType::Sampler);
 
 	if (!bgfx::isValid(_Program) || !bgfx::isValid(_TextureSampler)) {
+		DebugString("[Backend] program/uniform invalid (program=%u uniform=%u)\n",
+					(unsigned)_Program.idx, (unsigned)_TextureSampler.idx);
 		bgfx::shutdown();
 		return(false);
 	}

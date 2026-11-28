@@ -441,9 +441,29 @@ bool Main_Window_Create(bool windowed, int width, int height, MainWindowIcon con
 NativeWindow Main_Window_Native(void)
 {
 	NativeWindow window = { NATIVE_WINDOW_DEFAULT, nullptr, nullptr };
-	if (_Window != nullptr) {
-		window.Handle = SDL_GetPointerProperty(SDL_GetWindowProperties(_Window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+	if (_Window == nullptr) {
+		return(window);
 	}
+
+	SDL_PropertiesID const properties = SDL_GetWindowProperties(_Window);
+
+	/*
+	 * bgfx takes the native handle of the window it presents into. Windows supplies an
+	 * HWND; X11 supplies a window number and the Display it belongs to; Wayland supplies
+	 * a wl_surface and its wl_display, and the display has to be named as such.
+	 */
+	if (void * hwnd = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)) {
+		window.Handle = hwnd;
+	} else if (void * surface = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr)) {
+		window.Type = NATIVE_WINDOW_WAYLAND;
+		window.Handle = surface;
+		window.Display = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
+	} else if (void * display = SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr)) {
+		Uint64 const xwindow = SDL_GetNumberProperty(properties, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+		window.Display = display;
+		window.Handle = (void *)(uintptr_t)xwindow;
+	}
+
 	return(window);
 }
 

@@ -136,7 +136,7 @@ else()
     # The variable is also what VQALib consumes, so replace it rather than add to it.
     set(OPENTS_NATIVE_OPTIONS
         -O1
-        -g0
+        -g1
         -fno-strict-aliasing
         -ffp-contract=off
         -fms-extensions

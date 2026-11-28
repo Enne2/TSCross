@@ -30,6 +30,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <memory>
 #include <string>
 #include <vector>
 #include <cwctype>
@@ -761,12 +762,26 @@ static char g_exe_path[1024] = { 0 };
 
 extern "C" void Opents_Compat_Set_Argv(int argc, char **argv)
 {
+	// The engine reads its options back from the command line, so an argument that
+	// contains a space has to survive the round trip: quote it the way the Win32
+	// parser expects, with backslashes before a quote doubled.
 	size_t used = 0;
 	for (int i = 0; i < argc && used + 1 < sizeof(g_command_line); ++i) {
-		const int written = std::snprintf(g_command_line + used, sizeof(g_command_line) - used, i == 0 ? "%s" : " %s", argv[i]);
-		if (written <= 0) break;
-		used += (size_t)written;
+		const char * arg = argv[i];
+		const bool needs_quotes = std::strpbrk(arg, " \t") != nullptr;
+
+		if (i > 0 && used + 1 < sizeof(g_command_line)) g_command_line[used++] = ' ';
+		if (needs_quotes && used + 1 < sizeof(g_command_line)) g_command_line[used++] = '"';
+
+		for (const char * p = arg; *p != '\0' && used + 2 < sizeof(g_command_line); ++p) {
+			if (*p == '"') {
+				if (used + 2 < sizeof(g_command_line)) g_command_line[used++] = '\\';
+			}
+			g_command_line[used++] = *p;
+		}
+		if (needs_quotes && used + 1 < sizeof(g_command_line)) g_command_line[used++] = '"';
 	}
+	g_command_line[used] = '\0';
 	const ssize_t len = ::readlink("/proc/self/exe", g_exe_path, sizeof(g_exe_path) - 1);
 	if (len > 0) g_exe_path[len] = '\0';
 }
@@ -779,26 +794,366 @@ LPWSTR GetCommandLineW(void)
 	return wide;
 }
 
+/* ------------------------------------------- PE resource-only library data */
+namespace {
+
+constexpr size_t NO_OFFSET = (size_t)-1;
+
+struct Pe_Section
+{
+	uint32_t virtual_address;
+	uint32_t virtual_size;
+	uint32_t raw_size;
+	uint32_t raw_offset;
+};
+
+struct Compat_Library
+{
+	std::vector<uint8_t> bytes;
+	std::string path;
+	uint32_t resource_rva = 0;
+	uint32_t resource_size = 0;
+	uint32_t size_of_headers = 0;
+	std::vector<Pe_Section> sections;
+};
+
+std::vector<Compat_Library *> g_libraries;
+
+Compat_Library *As_Library(HMODULE module)
+{
+	for (Compat_Library *lib : g_libraries) {
+		if ((HMODULE)lib == module) return lib;
+	}
+	return nullptr;
+}
+
+uint16_t Le_U16(void const *data)
+{
+	uint8_t const *bytes = (uint8_t const *)data;
+	return (uint16_t)(bytes[0] | ((uint16_t)bytes[1] << 8));
+}
+
+uint32_t Le_U32(void const *data)
+{
+	uint8_t const *bytes = (uint8_t const *)data;
+	return bytes[0] | ((uint32_t)bytes[1] << 8) | ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
+}
+
+bool In_Bounds(Compat_Library const &lib, size_t offset, size_t length)
+{
+	return offset <= lib.bytes.size() && length <= lib.bytes.size() - offset;
+}
+
+size_t Rva_Offset(Compat_Library const &lib, uint32_t rva, uint32_t length)
+{
+	if (length == 0) length = 1;
+	if (rva < lib.size_of_headers && In_Bounds(lib, rva, length)) return rva;
+
+	for (Pe_Section const &section : lib.sections) {
+		uint32_t span = std::max(section.virtual_size, section.raw_size);
+		if (rva < section.virtual_address || rva - section.virtual_address >= span) continue;
+		uint32_t delta = rva - section.virtual_address;
+		if (delta > section.raw_size || length > section.raw_size - delta) break;
+		size_t offset = (size_t)section.raw_offset + delta;
+		return In_Bounds(lib, offset, length) ? offset : NO_OFFSET;
+	}
+	return NO_OFFSET;
+}
+
+bool Read_Rva(Compat_Library const &lib, uint32_t rva, void *destination, size_t length)
+{
+	size_t offset = Rva_Offset(lib, rva, (uint32_t)length);
+	if (offset == NO_OFFSET) return false;
+	std::memcpy(destination, lib.bytes.data() + offset, length);
+	return true;
+}
+
+bool Parse_Pe(Compat_Library &lib)
+{
+	std::vector<uint8_t> const &bytes = lib.bytes;
+	if (bytes.size() < 0x40 || bytes[0] != 'M' || bytes[1] != 'Z') return false;
+
+	uint32_t const pe = Le_U32(bytes.data() + 0x3c);
+	if (!In_Bounds(lib, pe, 24) || std::memcmp(bytes.data() + pe, "PE\0\0", 4) != 0) return false;
+
+	uint16_t const section_count = Le_U16(bytes.data() + pe + 6);
+	uint16_t const optional_size = Le_U16(bytes.data() + pe + 20);
+	size_t const optional = (size_t)pe + 24;
+	if (!In_Bounds(lib, optional, optional_size) || optional_size < 64) return false;
+
+	uint16_t const magic = Le_U16(bytes.data() + optional);
+	size_t directories, directory_count_field;
+	if (magic == 0x10b) { directories = 96; directory_count_field = 92; }
+	else if (magic == 0x20b) { directories = 112; directory_count_field = 108; }
+	else return false;
+	if (optional_size < directories + 3 * 8) return false;
+	if (Le_U32(bytes.data() + optional + directory_count_field) < 3) return false;
+
+	lib.size_of_headers = Le_U32(bytes.data() + optional + 60);
+	lib.resource_rva = Le_U32(bytes.data() + optional + directories + 16);
+	lib.resource_size = Le_U32(bytes.data() + optional + directories + 20);
+
+	size_t const sections = optional + optional_size;
+	if (!In_Bounds(lib, sections, (size_t)section_count * 40)) return false;
+	for (uint16_t i = 0; i < section_count; ++i) {
+		uint8_t const *header = bytes.data() + sections + (size_t)i * 40;
+		Pe_Section section;
+		section.virtual_size = Le_U32(header + 8);
+		section.virtual_address = Le_U32(header + 12);
+		section.raw_size = Le_U32(header + 16);
+		section.raw_offset = Le_U32(header + 20);
+		lib.sections.push_back(section);
+	}
+
+	return lib.resource_rva != 0 && lib.resource_size != 0 &&
+	       Rva_Offset(lib, lib.resource_rva, lib.resource_size) != NO_OFFSET;
+}
+
+bool Resource_Child(Compat_Library const &lib, uint32_t field, uint32_t &rva)
+{
+	uint64_t const value = (uint64_t)lib.resource_rva + (field & 0x7fffffffu);
+	if (value > 0xffffffffull) return false;
+	rva = (uint32_t)value;
+	return true;
+}
+
+bool Resource_Find_Id(Compat_Library const &lib, uint32_t directory_rva, uint32_t id, uint32_t &child)
+{
+	uint8_t header[16];
+	if (!Read_Rva(lib, directory_rva, header, sizeof(header))) return false;
+	uint32_t const count = Le_U16(header + 12) + Le_U16(header + 14);
+	for (uint32_t i = 0; i < count; ++i) {
+		uint8_t entry[8];
+		if (!Read_Rva(lib, directory_rva + 16 + i * 8, entry, sizeof(entry))) return false;
+		if (Le_U32(entry) != id) continue;
+		return Resource_Child(lib, Le_U32(entry + 4), child);
+	}
+	return false;
+}
+
+bool Resource_First_Id(Compat_Library const &lib, uint32_t directory_rva, uint32_t &child)
+{
+	uint8_t header[16];
+	if (!Read_Rva(lib, directory_rva, header, sizeof(header))) return false;
+	uint32_t const count = Le_U16(header + 12) + Le_U16(header + 14);
+	uint32_t fallback = 0;
+	for (uint32_t i = 0; i < count; ++i) {
+		uint8_t entry[8];
+		if (!Read_Rva(lib, directory_rva + 16 + i * 8, entry, sizeof(entry))) return false;
+		uint32_t const id = Le_U32(entry);
+		if ((id & 0x80000000u) != 0 || (Le_U32(entry + 4) & 0x80000000u) != 0) continue;
+		if (id == 0x409) return Resource_Child(lib, Le_U32(entry + 4), child);
+		if (fallback == 0) fallback = Le_U32(entry + 4);
+	}
+	return fallback != 0 && Resource_Child(lib, fallback, child);
+}
+
+void Append_Utf8(std::string &text, uint32_t codepoint)
+{
+	if (codepoint < 0x80) {
+		text.push_back((char)codepoint);
+	} else if (codepoint < 0x800) {
+		text.push_back((char)(0xc0 | (codepoint >> 6)));
+		text.push_back((char)(0x80 | (codepoint & 0x3f)));
+	} else if (codepoint < 0x10000) {
+		text.push_back((char)(0xe0 | (codepoint >> 12)));
+		text.push_back((char)(0x80 | ((codepoint >> 6) & 0x3f)));
+		text.push_back((char)(0x80 | (codepoint & 0x3f)));
+	} else {
+		text.push_back((char)(0xf0 | (codepoint >> 18)));
+		text.push_back((char)(0x80 | ((codepoint >> 12) & 0x3f)));
+		text.push_back((char)(0x80 | ((codepoint >> 6) & 0x3f)));
+		text.push_back((char)(0x80 | (codepoint & 0x3f)));
+	}
+}
+
+std::string Utf16_Utf8(uint8_t const *chars, uint32_t count)
+{
+	std::string text;
+	for (uint32_t i = 0; i < count; ++i) {
+		uint32_t codepoint = Le_U16(chars + i * 2);
+		if (codepoint >= 0xd800 && codepoint <= 0xdbff && i + 1 < count) {
+			uint32_t const low = Le_U16(chars + (i + 1) * 2);
+			if (low >= 0xdc00 && low <= 0xdfff) {
+				codepoint = 0x10000 + ((codepoint - 0xd800) << 10) + (low - 0xdc00);
+				++i;
+			}
+		}
+		Append_Utf8(text, codepoint >= 0xd800 && codepoint <= 0xdfff ? 0xfffd : codepoint);
+	}
+	return text;
+}
+
+std::string Wide_Utf8(LPCWSTR text)
+{
+	std::string result;
+	if (text == nullptr) return result;
+	for (LPCWSTR p = text; *p != L'\0'; ++p) {
+		Append_Utf8(result, (uint32_t)*p);
+	}
+	return result;
+}
+
+std::wstring Utf8_Wide(std::string const &text)
+{
+	std::wstring result;
+	for (size_t i = 0; i < text.size();) {
+		uint8_t const lead = (uint8_t)text[i];
+		uint32_t codepoint = lead;
+		uint32_t extra = 0;
+		if (lead >= 0xc0 && lead < 0xe0) { codepoint = lead & 0x1f; extra = 1; }
+		else if (lead >= 0xe0 && lead < 0xf0) { codepoint = lead & 0x0f; extra = 2; }
+		else if (lead >= 0xf0 && lead < 0xf8) { codepoint = lead & 0x07; extra = 3; }
+		else if (lead >= 0x80) codepoint = 0xfffd;
+
+		if (i + extra >= text.size()) { codepoint = 0xfffd; extra = 0; }
+		for (uint32_t j = 1; j <= extra; ++j) {
+			uint8_t const byte = (uint8_t)text[i + j];
+			if ((byte & 0xc0) != 0x80) { codepoint = 0xfffd; break; }
+			codepoint = (codepoint << 6) | (byte & 0x3f);
+		}
+		result.push_back((wchar_t)codepoint);
+		i += extra + 1;
+	}
+	return result;
+}
+
+bool File_Readable(std::string const &path)
+{
+	FILE *file = std::fopen(path.c_str(), "rb");
+	if (file == nullptr) return false;
+	std::fclose(file);
+	return true;
+}
+
+std::string Command_Line_Token(char const *&cursor)
+{
+	while (*cursor != '\0' && std::isspace((unsigned char)*cursor)) ++cursor;
+	std::string token;
+	bool quoted = false;
+	while (*cursor != '\0' && (quoted || !std::isspace((unsigned char)*cursor))) {
+		if (*cursor == '"') { quoted = !quoted; ++cursor; continue; }
+		if (*cursor == '\\' && cursor[1] == '"') ++cursor;
+		token.push_back(*cursor++);
+	}
+	return token;
+}
+
+std::string Data_Directory_Argument()
+{
+	char const *cursor = g_command_line;
+	while (*cursor != '\0') {
+		std::string const token = Command_Line_Token(cursor);
+		if (token.empty()) break;
+		if (token.compare(0, 9, "-DATADIR=") == 0) return token.substr(9);
+	}
+	return {};
+}
+
+std::string Find_Library_Path(std::string const &name)
+{
+	if (name.empty()) return {};
+	if (name.find('/') != std::string::npos || name.find('\\') != std::string::npos) {
+		return File_Readable(name) ? name : std::string();
+	}
+	if (File_Readable(name)) return name;
+
+	std::vector<std::string> folders;
+	if (g_exe_path[0] != '\0') {
+		std::string const exe(g_exe_path);
+		size_t const slash = exe.find_last_of('/');
+		if (slash != std::string::npos) folders.push_back(exe.substr(0, slash + 1));
+	}
+	std::string const data = Data_Directory_Argument();
+	if (!data.empty()) folders.push_back(data + (data.back() == '/' || data.back() == '\\' ? "" : "/"));
+	if (char const *env = std::getenv("OPENTS_DATA")) {
+		if (*env != '\0') folders.push_back(std::string(env) + (env[std::strlen(env) - 1] == '/' ? "" : "/"));
+	}
+
+	for (std::string const &folder : folders) {
+		std::string const candidate = folder + name;
+		if (File_Readable(candidate)) return candidate;
+	}
+	return {};
+}
+
+} // namespace
+
 HMODULE GetModuleHandleA(LPCSTR) { return (HMODULE)(intptr_t)-1; }
 HMODULE GetModuleHandleW(LPCWSTR) { return (HMODULE)(intptr_t)-1; }
 
-DWORD GetModuleFileNameA(HMODULE, LPSTR buffer, DWORD size)
+static char const *Module_Path(HMODULE module)
 {
+	Compat_Library const *lib = As_Library(module);
+	if (lib != nullptr) return lib->path.c_str();
 	if (g_exe_path[0] == '\0') std::snprintf(g_exe_path, sizeof(g_exe_path), "Game");
-	std::snprintf(buffer, size, "%s", g_exe_path);
+	return g_exe_path;
+}
+
+DWORD GetModuleFileNameA(HMODULE module, LPSTR buffer, DWORD size)
+{
+	if (buffer == nullptr || size == 0) return 0;
+	std::snprintf(buffer, size, "%s", Module_Path(module));
 	return (DWORD)std::strlen(buffer);
 }
 
-DWORD GetModuleFileNameW(HMODULE, LPWSTR buffer, DWORD size)
+DWORD GetModuleFileNameW(HMODULE module, LPWSTR buffer, DWORD size)
 {
-	std::mbstowcs(buffer, g_exe_path, size);
-	return (DWORD)std::wcslen(buffer);
+	if (buffer == nullptr || size == 0) return 0;
+	std::wstring const path = Utf8_Wide(Module_Path(module));
+	DWORD const copied = (DWORD)std::min<size_t>(path.size(), size - 1);
+	std::memcpy(buffer, path.data(), copied * sizeof(wchar_t));
+	buffer[copied] = L'\0';
+	return copied;
 }
 
-HMODULE LoadLibraryA(LPCSTR) { return nullptr; }
-HMODULE LoadLibraryW(LPCWSTR) { return nullptr; }
+HMODULE LoadLibraryA(LPCSTR name)
+{
+	if (name == nullptr || *name == '\0') return nullptr;
+	std::string const path = Find_Library_Path(name);
+	if (path.empty()) { SetLastError(ERROR_FILE_NOT_FOUND); return nullptr; }
+
+	FILE *file = std::fopen(path.c_str(), "rb");
+	if (file == nullptr) { SetLastError(ERROR_FILE_NOT_FOUND); return nullptr; }
+	if (std::fseek(file, 0, SEEK_END) != 0) { std::fclose(file); return nullptr; }
+	long const length = std::ftell(file);
+	if (length < 0 || length > 256 * 1024 * 1024) { std::fclose(file); return nullptr; }
+	std::rewind(file);
+
+	std::vector<uint8_t> bytes((size_t)length);
+	if (bytes.size() != 0 && std::fread(bytes.data(), 1, bytes.size(), file) != bytes.size()) {
+		std::fclose(file);
+		return nullptr;
+	}
+	std::fclose(file);
+
+	std::unique_ptr<Compat_Library> lib(new Compat_Library());
+	lib->bytes = std::move(bytes);
+	lib->path = path;
+	if (!Parse_Pe(*lib)) return nullptr;
+
+	HMODULE const handle = (HMODULE)lib.get();
+	g_libraries.push_back(lib.release());
+	return handle;
+}
+
+HMODULE LoadLibraryW(LPCWSTR name)
+{
+	std::string const narrowed = Wide_Utf8(name);
+	if (narrowed.empty()) return nullptr;
+	return LoadLibraryA(narrowed.c_str());
+}
 FARPROC GetProcAddress(HMODULE, LPCSTR) { return nullptr; }
-BOOL FreeLibrary(HMODULE) { return TRUE; }
+
+BOOL FreeLibrary(HMODULE module)
+{
+	Compat_Library *lib = As_Library(module);
+	if (lib == nullptr) return FALSE;
+	g_libraries.erase(std::remove(g_libraries.begin(), g_libraries.end(), lib), g_libraries.end());
+	delete lib;
+	return TRUE;
+}
+
 
 DWORD GetEnvironmentVariableA(LPCSTR name, LPSTR buffer, DWORD size)
 {
@@ -1300,10 +1655,53 @@ int WSAGetLastError(void) { return 0; }
 int GetWindowTextLengthA(HWND) { return 0; }
 HWND FindWindowA(LPCSTR, LPCSTR) { return nullptr; }
 HWND FindWindowExA(HWND, HWND, LPCSTR, LPCSTR) { return nullptr; }
-int LoadStringA(HINSTANCE, UINT id, LPSTR buffer, int size)
+int LoadStringA(HINSTANCE instance, UINT id, LPSTR buffer, int size)
 {
-	if (buffer != nullptr && size > 0) buffer[0] = '\0';
-	return 0;
+	if (buffer == nullptr || size <= 0) return 0;
+	buffer[0] = '\0';
+
+	Compat_Library const *lib = As_Library(instance);
+	if (lib == nullptr || id == 0) return 0;
+
+	uint32_t strings = 0;
+	uint32_t block = 0;
+	uint32_t language = 0;
+	uint32_t entry = 0;
+	uint8_t data_entry[16];
+	if (!Resource_Find_Id(*lib, lib->resource_rva, 6, strings) ||
+	    !Resource_Find_Id(*lib, strings, (id >> 4) + 1, block) ||
+	    !Resource_First_Id(*lib, block, language) ||
+	    !Read_Rva(*lib, language, data_entry, sizeof(data_entry))) {
+		return 0;
+	}
+
+	uint32_t const data_rva = Le_U32(data_entry);
+	uint32_t const data_size = Le_U32(data_entry + 4);
+	size_t const offset = Rva_Offset(*lib, data_rva, data_size);
+	if (offset == NO_OFFSET) return 0;
+
+	size_t cursor = offset;
+	size_t const end = offset + data_size;
+	std::string text;
+	for (uint32_t index = 0; index <= (id & 0xf); ++index) {
+		if (cursor + 2 > end) return 0;
+		uint32_t const length = Le_U16(lib->bytes.data() + cursor);
+		cursor += 2;
+		if (length > (end - cursor) / 2) return 0;
+		if (index == (id & 0xf)) {
+			text = Utf16_Utf8(lib->bytes.data() + cursor, length);
+			size_t const nul = text.find('\0');
+			if (nul != std::string::npos) text.resize(nul);
+			break;
+		}
+		cursor += (size_t)length * 2;
+	}
+
+	size_t copied = std::min(text.size(), (size_t)size - 1);
+	while (copied > 0 && ((uint8_t)text[copied] & 0xc0) == 0x80) --copied;
+	std::memcpy(buffer, text.data(), copied);
+	buffer[copied] = '\0';
+	return (int)copied;
 }
 
 /* ------------------------------------------------------- CRT aligned memory */
