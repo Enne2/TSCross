@@ -167,6 +167,53 @@ A rendered map without a window is a good check that the whole path works:
 
 The run exits with a PNG of the map drawn by the engine's own renderer.
 
+## Debug aids
+
+Two switches in the code exist for these measurements; neither changes anything unless it is
+asked for.
+
+### Frame rate readout
+
+`OPENTS_FPS` in the environment draws `FPS n.n  n.n ms` at the top left of every frame, averaged
+over a sliding half second.
+
+```bash
+OPENTS_FPS=1 ./Game -DATADIR=/path/to/TiberianSun
+```
+
+Any value other than an empty string or `0` switches it on. The counter counts presents that
+reach the renderer, so it reads what the screen is actually being shown at: on an unpaced menu it
+reports around a thousand a second, and the number to compare against a mission is the one in
+play. It is drawn into the surface the upload is about to read, so it adds one small blit and
+never asks for an upload of its own.
+
+### Warps
+
+`-WARP=` jumps straight to the state a report is about, instead of a session of menus and
+briefings.
+
+| Switch | Effect |
+| --- | --- |
+| `-WARP=MISSION:<map>` | Starts that scenario, no menu and no briefing |
+| `-WARP=LOADSAVE:<file>` | Loads that saved game and plays it; the bare file name, as the save dialog gives it |
+| `-WARP=LIST` | Lists the scenarios and saved games this install offers, then exits |
+
+```bash
+./Game -DATADIR=/path/to/TiberianSun -WARP=MISSION:fsgdi01.map
+./Game -DATADIR=/path/to/TiberianSun -WARP=LOADSAVE:SAVE6B8B4567.SAV
+```
+
+`-WARP=MISSION:` gives the engine's own debug path (`Debug_ForceScenario`, `Debug_ScenarioName`) a
+name; `-WARP=LOADSAVE:` loads the save through `Load_Game` and then enters play, so the start-up
+path does not load a scenario of its own. Both write what they did to the debug log.
+
+### Scroll pace
+
+`ScrollPace` under `[Options]` in `sun.ini` sets how many scroll steps a second the tactical map
+is paced at, `20` to `300`, default `60`. Sixty is the original game's speed on a machine drawing
+sixty frames a second; `120` moves the map twice as fast. `ScrollRate` still divides that speed
+and `ScrollMultiplier` in `rules.ini` still lengthens every step.
+
 ## Remaining work for other architectures
 
 In rough order of cost, measured on the tree as it stands:

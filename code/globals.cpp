@@ -383,7 +383,7 @@ int LogicTriggerID;
 */
 unsigned int ScenarioCRC;
 
-char Debug_ScenarioName[128];
+char Debug_ScenarioName[DEBUG_SCENARIO_NAME_MAX];
 
 
 /***************************************************************************

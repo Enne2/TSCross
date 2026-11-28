@@ -304,6 +304,8 @@ extern bool TacticalActive;
 
 extern CDTimerClass<FrameTimerClass> TournamentTimer;
 
-extern char Debug_ScenarioName[];
+// A development switch can name the scenario to start; the buffer is the one the engine declares.
+#define DEBUG_SCENARIO_NAME_MAX 128
+extern char Debug_ScenarioName[DEBUG_SCENARIO_NAME_MAX];
 
 extern Buffer * UnkBuffer;

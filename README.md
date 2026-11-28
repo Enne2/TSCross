@@ -138,7 +138,9 @@ movies and multiplayer are unverified.
 
 [Native build](docs/NATIVE-BUILD.md) has the commands, the record layouts the
 build asserts at 32 bits, the entry points that are deliberately stubs, and the
-work an ARM target needs.
+work an ARM target needs. It also documents the debug aids this fork adds:
+`OPENTS_FPS=1` for a frame rate readout over the game, and `-WARP=` to start a
+scenario or a saved game directly instead of clicking through the front end.
 
 ## Contributing
 

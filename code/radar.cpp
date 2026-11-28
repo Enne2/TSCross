@@ -107,6 +107,8 @@
 #include "vqa.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <cstdio>
 
 
 RadarClass::RTacticalClass RadarClass::RadarButton;
@@ -297,6 +299,22 @@ void RadarClass::Draw_It(bool forced)
 	FullRedraw = FullRedraw == true || forced == true;
 	IsToRedraw = IsToRedraw == true || FullRedraw == true;
 
+	/*
+	 * A movie state without a movie leaves the pane on the static artwork for ever: the
+	 * activation sequence only ends on a frame count the movie states skip past, and the
+	 * picture is never blitted while the radar is not active. Transmission movies are queued
+	 * and drained elsewhere, so an empty queue means the pane belongs to the map again.
+	 */
+	if ((RadarState == RSTATE_NEXT_MOVIE || RadarState == RSTATE_MOVIE_DONE) && IngameVQ.Count() == 0) {
+		RadarState = RSTATE_ACTIVE;
+		RadarAnimFrame = MAX_RADAR_FRAMES;
+		FullRedraw = true;
+		IsToRedraw = true;
+		if (RadarMode == RMODE_MOVIE) {
+			Radar_Activate(SuspendedRadarMode);
+		}
+	}
+
 	if (RadarState != RSTATE_ACTIVE) {
 
 		if (RadarState != RSTATE_INACTIVE) {
@@ -311,7 +329,8 @@ void RadarClass::Draw_It(bool forced)
 					}
 				} else {
 					RadarAnimFrame++;
-					if (RadarAnimFrame == MAX_RADAR_FRAMES) {
+					if (RadarAnimFrame >= MAX_RADAR_FRAMES) {
+						RadarAnimFrame = MAX_RADAR_FRAMES;
 						RadarState = RSTATE_ACTIVE;
 						FullRedraw = true;
 					}

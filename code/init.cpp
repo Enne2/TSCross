@@ -119,6 +119,7 @@
 #include "getcpu.h"
 #include "globals.h"
 #include "headless.h"
+#include "warp.h"
 #include "houstype.h"
 #include "incdec.h"
 #include "infatype.h"
@@ -953,6 +954,14 @@ restart:
 		 * A launch replaces the menu once. An ended match or a refusal answers false, so the
 		 * process exits and the client sees it go.
 		 */
+		if (Warp::Is_Requested()) {
+			if (!Warp::Apply(gameloaded)) {
+				return(false);
+			}
+			process = false;
+			Theme.Stop(true);
+		}
+
 		if (Launch::Is_Game_Requested()) {
 			if (!Launch::Prepare(gameloaded)) {
 				return(false);
@@ -1516,6 +1525,12 @@ bool Parse_Command_Line(int argc, char * argv[])
 		// Launch::Read_Request reads the file once every switch is parsed.
 		if (strnicmp(string, "-LAUNCH=", strlen("-LAUNCH=")) == 0) {
 			Launch::Request_File(&original[strlen("-LAUNCH=")]);
+			continue;
+		}
+
+		// A development aid: jump straight to the scenario or the saved game being debugged.
+		if (strnicmp(string, "-WARP=", strlen("-WARP=")) == 0) {
+			Warp::Parse(&original[0]);
 			continue;
 		}
 
