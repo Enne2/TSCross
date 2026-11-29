@@ -100,11 +100,12 @@ besides playing:
 
 The entry appears in the menu as *Tiberian Sun*, with `GenericName=TSCross` and a comment naming
 the build, so the modification is identified as such while the game stays findable by the name
-players know. The icon is the game's own, taken from the install and never from this repository: the `SUN.ICO`
-that sits in the SUN directory, or the mark carried by the executable's resources when that file is
-absent. Each size the bundle carries is cut from the layer of the icon file that fits it, so 16, 32
-and 48 stay as they were drawn and only the larger sizes are resampled. Pass
-`ICON_SOURCE=/path/to/other.ico` to use a different one.
+players know. The icon is `tools/appimage/icon/tscross.png`: the game's 48-pixel emblem, redrawn at 1024 by
+Meshy's `nano-banana-2` with that emblem as the reference, then keyed off a flat magenta background
+so it stands on any panel colour. It is cut to seven sizes (256 to 16). Nothing Electronic Arts drew
+is redistributed: the redraw is this project's image, and the original stays where it belongs, in
+the install. `ICON_SOURCE=$ASSETS_DIR/SUN.ICO` packs the original artwork instead, at which point
+each size comes from the icon layer that fits it and only the large ones are resampled.
 
 The menu entry points at the image's own path, because the runtime hands it to `AppRun` in
 `$APPIMAGE`; move the file and `--install` has to run again. Nothing else is written, so removing

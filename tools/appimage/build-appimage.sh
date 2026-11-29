@@ -144,27 +144,24 @@ Categories=Game;StrategyGame;
 Keywords=tiberian;sun;rts;strategy;
 DESKTOP
 
-# The icon is the game's own, taken from the install rather than shipped: the repository holds no
-# Electronic Arts artwork. An .ICO named SUN.ICO sits in the SUN directory; failing that, the
-# executable's resource carries the same mark.
-ICON_ICO=${ICON_SOURCE:-$ASSETS_DIR/SUN.ICO}
-if [ ! -f "$ICON_ICO" ] && [ -f "$ASSETS_DIR/Game.exe" ] && command -v wrestool >/dev/null 2>&1; then
-    ICON_ICO="$WORK/game-icon.ico"
-    wrestool -x -t 14 "$ASSETS_DIR/Game.exe" > "$ICON_ICO"
-fi
-[ -f "$ICON_ICO" ] || {
-    echo "no icon: pass ICON_SOURCE=/path/to/SUN.ICO, or a SUN directory that has one" >&2
-    exit 1
-}
+# The icon is redrawn from the game's own 48-pixel emblem and kept beside this script, so the
+# bundle needs nothing from an install to look right. ICON_SOURCE points at another image instead:
+# the install's SUN.ICO takes the original artwork, which needs no redrawing.
+ICON_SOURCE=${ICON_SOURCE:-$(dirname "$0")/icon/tscross.png}
+[ -f "$ICON_SOURCE" ] || { echo "no icon at $ICON_SOURCE" >&2; exit 1; }
 
 IM=
 if command -v magick >/dev/null; then IM=magick; elif command -v convert >/dev/null; then IM=convert; fi
 [ -n "$IM" ] || { echo "no ImageMagick to convert the icon" >&2; exit 1; }
 
-# An icon file carries several sizes. For each size the bundle needs, take the smallest layer that
-# is still large enough, so 32 and 16 stay as the artist drew them instead of being resampled.
-LAYOUT=$("$IM" identify "$ICON_ICO" 2>/dev/null | sed -n 's/.* ICO \([0-9]*\)x.*/\1/p')
-[ -n "$LAYOUT" ] || { echo "cannot read the sizes in $ICON_ICO" >&2; exit 1; }
+# An .ICO carries several sizes, and for those the smallest layer that is still large enough beats
+# a resample of the biggest: 16, 32 and 48 stay as they were drawn.
+KIND=$("$IM" identify -format '%m' "$ICON_SOURCE[0]" 2>/dev/null)
+LAYERS=1
+LAYOUT=""
+if [ "$KIND" = "ICO" ]; then
+    LAYOUT=$("$IM" identify "$ICON_SOURCE" 2>/dev/null | sed -n 's/.* ICO \([0-9]*\)x.*/\1/p')
+fi
 
 pick_layer() {
     want=$1
@@ -194,9 +191,13 @@ pick_layer() {
 for size in 256 128 96 64 48 32 16; do
     dir="$APP/usr/share/icons/hicolor/${size}x${size}/apps"
     mkdir -p "$dir"
-    layer=$(pick_layer "$size")
-    "$IM" "${ICON_ICO}[$layer]" -background none -resize "${size}x${size}" \
-        -unsharp 0x0.75+0.75+0.008 "$dir/tscross.png"
+    if [ "$KIND" = "ICO" ]; then
+        layer=$(pick_layer "$size")
+        "$IM" "${ICON_SOURCE}[$layer]" -background none -resize "${size}x${size}" \
+            -unsharp 0x0.75+0.75+0.008 "$dir/tscross.png"
+    else
+        "$IM" "$ICON_SOURCE" -background none -resize "${size}x${size}" "$dir/tscross.png"
+    fi
 done
 cp "$APP/usr/share/icons/hicolor/256x256/apps/tscross.png" "$APP/tscross.png"
 
