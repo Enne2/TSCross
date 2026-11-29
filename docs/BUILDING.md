@@ -98,6 +98,11 @@ besides playing:
 ~/TSCross-0.3.0-i686.AppImage --uninstall   # removes both
 ```
 
+The entry appears in the menu as *Tiberian Sun*, with `GenericName=TSCross` and a comment naming
+the build, so the modification is identified as such while the game stays findable by the name
+players know. The icon is drawn at build time in five sizes (256 to 32) rather than shipped as a
+binary: a dark plate, four targeting brackets, the project's initials and a marker line.
+
 The menu entry points at the image's own path, because the runtime hands it to `AppRun` in
 `$APPIMAGE`; move the file and `--install` has to run again. Nothing else is written, so removing
 the file removes every trace.
