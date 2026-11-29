@@ -100,8 +100,11 @@ besides playing:
 
 The entry appears in the menu as *Tiberian Sun*, with `GenericName=TSCross` and a comment naming
 the build, so the modification is identified as such while the game stays findable by the name
-players know. The icon is drawn at build time in five sizes (256 to 32) rather than shipped as a
-binary: a dark plate, four targeting brackets, the project's initials and a marker line.
+players know. The icon is the game's own, taken from the install and never from this repository: the `SUN.ICO`
+that sits in the SUN directory, or the mark carried by the executable's resources when that file is
+absent. Each size the bundle carries is cut from the layer of the icon file that fits it, so 16, 32
+and 48 stay as they were drawn and only the larger sizes are resampled. Pass
+`ICON_SOURCE=/path/to/other.ico` to use a different one.
 
 The menu entry points at the image's own path, because the runtime hands it to `AppRun` in
 `$APPIMAGE`; move the file and `--install` has to run again. Nothing else is written, so removing

@@ -138,33 +138,59 @@ Categories=Game;StrategyGame;
 Keywords=tiberian;sun;rts;strategy;
 DESKTOP
 
-# The mark is drawn here rather than shipped as a binary: a dark plate, the four corner brackets
-# of a targeting display, the project's initials and a marker line.
+# The icon is the game's own, taken from the install rather than shipped: the repository holds no
+# Electronic Arts artwork. An .ICO named SUN.ICO sits in the SUN directory; failing that, the
+# executable's resource carries the same mark.
+ICON_ICO=${ICON_SOURCE:-$ASSETS_DIR/SUN.ICO}
+if [ ! -f "$ICON_ICO" ] && [ -f "$ASSETS_DIR/Game.exe" ] && command -v wrestool >/dev/null 2>&1; then
+    ICON_ICO="$WORK/game-icon.ico"
+    wrestool -x -t 14 "$ASSETS_DIR/Game.exe" > "$ICON_ICO"
+fi
+[ -f "$ICON_ICO" ] || {
+    echo "no icon: pass ICON_SOURCE=/path/to/SUN.ICO, or a SUN directory that has one" >&2
+    exit 1
+}
+
 IM=
 if command -v magick >/dev/null; then IM=magick; elif command -v convert >/dev/null; then IM=convert; fi
-[ -n "$IM" ] || { echo "no ImageMagick to draw the icon" >&2; exit 1; }
+[ -n "$IM" ] || { echo "no ImageMagick to convert the icon" >&2; exit 1; }
 
-WORK_ICON="$WORK/icon"
-mkdir -p "$WORK_ICON"
-FONT=$(fc-match -f '%{file}' 'Cantarell:style=Extra Bold' 2>/dev/null || true)
-[ -n "$FONT" ] || FONT=$(fc-match -f '%{file}' 'sans:style=Bold')
+# An icon file carries several sizes. For each size the bundle needs, take the smallest layer that
+# is still large enough, so 32 and 16 stay as the artist drew them instead of being resampled.
+LAYOUT=$("$IM" identify "$ICON_ICO" 2>/dev/null | sed -n 's/.* ICO \([0-9]*\)x.*/\1/p')
+[ -n "$LAYOUT" ] || { echo "cannot read the sizes in $ICON_ICO" >&2; exit 1; }
 
-"$IM" -size 512x512 -define gradient:angle=100 gradient:'#1a2f3d-#060b10' "$WORK_ICON/base.png"
-"$IM" "$WORK_ICON/base.png" \
-    -stroke '#5f97b6' -strokewidth 10 -fill none \
-    -draw "line 60,128 60,60 line 60,60 128,60 line 384,60 452,60 line 452,60 452,128 line 60,384 60,452 line 60,452 128,452 line 384,452 452,452 line 452,452 452,384" \
-    -font "$FONT" -pointsize 250 -gravity center -fill '#0d1a22' -annotate -76+6 'T' -annotate +76+6 'S' \
-    -font "$FONT" -pointsize 250 -gravity center -fill '#e4f2fd' -annotate -74+2 'T' -fill '#86c4ea' -annotate +74+2 'S' \
-    -stroke '#7fc8f8' -strokewidth 3 -draw "line 116,406 236,406 line 276,406 396,406" \
-    -stroke none -fill '#7fc8f8' -draw "polygon 256,394 268,406 256,418 244,406" \
-    "$WORK_ICON/flat.png"
-"$IM" "$WORK_ICON/flat.png" \( -size 512x512 xc:none -fill white -draw "roundrectangle 4,4,507,507,74,74" \) \
-    -alpha off -compose CopyOpacity -composite "$WORK_ICON/rounded.png"
+pick_layer() {
+    want=$1
+    best=-1
+    best_size=0
+    largest=-1
+    largest_size=0
+    index=0
+    for size in $LAYOUT; do
+        if [ "$size" -gt "$largest_size" ]; then
+            largest=$index
+            largest_size=$size
+        fi
+        if [ "$size" -ge "$want" ] && { [ "$best" -lt 0 ] || [ "$size" -lt "$best_size" ]; }; then
+            best=$index
+            best_size=$size
+        fi
+        index=$((index + 1))
+    done
+    if [ "$best" -lt 0 ]; then
+        echo "$largest"
+    else
+        echo "$best"
+    fi
+}
 
-for size in 256 128 64 48 32; do
+for size in 256 128 96 64 48 32 16; do
     dir="$APP/usr/share/icons/hicolor/${size}x${size}/apps"
     mkdir -p "$dir"
-    "$IM" "$WORK_ICON/rounded.png" -resize "${size}x${size}" "$dir/tscross.png"
+    layer=$(pick_layer "$size")
+    "$IM" "${ICON_ICO}[$layer]" -background none -resize "${size}x${size}" \
+        -unsharp 0x0.75+0.75+0.008 "$dir/tscross.png"
 done
 cp "$APP/usr/share/icons/hicolor/256x256/apps/tscross.png" "$APP/tscross.png"
 
