@@ -89,6 +89,12 @@ case "${1:-}" in
     done
     chmod +x "$SELF" 2>/dev/null || true
     cat > "$DESKTOP_DIR/tscross.desktop" <<DESKTOP
+    # The desktop resolves an icon name through the theme, and a theme that has not seen this
+    # name yet shows nothing. An absolute path is not looked up at all.
+    ICON_FILE="${XDG_DATA_HOME:-$HOME/.local/share}/icons/tscross.png"
+    mkdir -p "$(dirname "$ICON_FILE")"
+    cp "$HERE/usr/share/icons/hicolor/256x256/apps/tscross.png" "$ICON_FILE"
+    sed -i "s|^Icon=.*|Icon=$ICON_FILE|" "$DESKTOP_DIR/tscross.desktop"
 [Desktop Entry]
 Type=Application
 Name=Tiberian Sun
@@ -108,7 +114,7 @@ DESKTOP
     exit 0
     ;;
 --uninstall)
-    rm -f "$DESKTOP_DIR/tscross.desktop"
+    rm -f "$DESKTOP_DIR/tscross.desktop" "${XDG_DATA_HOME:-$HOME/.local/share}/icons/tscross.png"
     for size_dir in "$HERE"/usr/share/icons/hicolor/*/apps; do
         size=$(basename "$(dirname "$size_dir")")
         rm -f "$ICON_ROOT/$size/apps/tscross.png"
