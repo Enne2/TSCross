@@ -90,6 +90,18 @@ has not chosen one. It carries the engine, the UI documents and the asset tree; 
 the 32-bit system libraries, so the host still needs an i686 glibc and the Mesa drivers, and the
 AppImage runtime itself is x86-64.
 
+The image registers itself in the application menu when asked, which is the one thing it does
+besides playing:
+
+```bash
+~/TSCross-0.3.0-i686.AppImage --install     # menu entry and icon in ~/.local/share, nothing system-wide
+~/TSCross-0.3.0-i686.AppImage --uninstall   # removes both
+```
+
+The menu entry points at the image's own path, because the runtime hands it to `AppRun` in
+`$APPIMAGE`; move the file and `--install` has to run again. Nothing else is written, so removing
+the file removes every trace.
+
 The payload includes a commercial game's data, released as freeware. Keep such an image for your
 own use: the project distributes no game data, and the licence it uses does not change that.
 

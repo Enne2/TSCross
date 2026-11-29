@@ -73,6 +73,46 @@ if [ -z "${VK_ICD_FILENAMES:-}" ]; then
     done
 fi
 
+# Installing is the one thing this image does besides playing: it writes a menu entry and an icon
+# into the user's own data directories and touches no system path. The other two arguments undo it.
+DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps"
+SELF="${APPIMAGE:-$(readlink -f "$0")}"
+
+case "${1:-}" in
+--install)
+    mkdir -p "$DESKTOP_DIR" "$ICON_DIR"
+    cp "$HERE/usr/share/icons/hicolor/256x256/apps/tscross.png" "$ICON_DIR/tscross.png"
+    chmod +x "$SELF" 2>/dev/null || true
+    cat > "$DESKTOP_DIR/tscross.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=TSCross
+GenericName=Tiberian Sun engine
+Comment=Native cross-platform build of the reconstructed Tiberian Sun engine
+Exec="$SELF" %F
+Icon=tscross
+Terminal=false
+Categories=Game;StrategyGame;
+Keywords=tiberian;sun;rts;strategy;
+DESKTOP
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
+    fi
+    echo "TSCross is in the application menu: $DESKTOP_DIR/tscross.desktop"
+    echo "The entry points at $SELF, so moving that file means running --install again."
+    exit 0
+    ;;
+--uninstall)
+    rm -f "$DESKTOP_DIR/tscross.desktop" "$ICON_DIR/tscross.png"
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
+    fi
+    echo "TSCross is out of the application menu."
+    exit 0
+    ;;
+esac
+
 exec "$HERE/usr/bin/Game" -DATADIR="$HERE/usr/share/tscross/assets/SUN" -USERDIR="$USERDIR" "$@"
 APPRUN
 chmod +x "$APP/AppRun"
