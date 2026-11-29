@@ -1,4 +1,4 @@
-# Building tslinks
+# Building TSCross
 
 This project builds a native executable for the machine it is compiled on. The one target that is
 known to work is 32-bit x86 on Linux, built with clang or GCC and `-m32`.

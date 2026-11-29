@@ -1,8 +1,11 @@
-# tslinks
+# TSCross
 
 A native, cross-platform port of the OpenTS engine for *Tiberian Sun* and *Firestorm*.
 
-tslinks takes the engine the OpenTS project rebuilt and makes it run as a native program on
+The name is an abbreviation for the crossing this project is: the reconstructed engine on one
+side, the platforms it was never built for on the other.
+
+TSCross takes the engine the OpenTS project rebuilt and makes it run as a native program on
 operating systems and processors the original binary never reached. It is a modified fork: the
 engine, its reverse engineering and most of its code are the work of the OpenTS contributors, and
 [the original repository](https://github.com/OpenTS-Developers/OpenTS) is where that work happens.
@@ -45,8 +48,8 @@ but their `-devel` links do not, so a directory of `.so` links is enough to link
 ## Building
 
 ```bash
-git clone --recurse-submodules https://github.com/Enne2/tslinks.git
-cd tslinks
+git clone --recurse-submodules https://github.com/Enne2/TSCross.git
+cd TSCross
 cmake -S . -B build/native32 -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
   -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_FLAGS=-m32 \
