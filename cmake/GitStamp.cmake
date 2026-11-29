@@ -84,6 +84,10 @@ if(NOT label STREQUAL "")
     set(OPENTS_IS_PRERELEASE 1)
 endif()
 
+if(OPENTS_PRODUCT_NAME STREQUAL "")
+    set(OPENTS_PRODUCT_NAME "OpenTS")
+endif()
+
 set(VERSION_CONTENT
 "/*******************************************************************************
  *                                O P E N  T S
@@ -107,6 +111,10 @@ set(VERSION_CONTENT
 #define OPENTS_VERSION_PACKED ${OPENTS_VERSION_PACKED}
 
 #define OPENTS_VERSION        \"${OPENTS_VERSION}\"
+
+/* The name the project goes by. The version number is the engine's, which saves and sessions
+   compare; this is what the player sees in front of it. */
+#define OPENTS_PRODUCT_NAME   \"${OPENTS_PRODUCT_NAME}\"
 #define OPENTS_IS_PRERELEASE  ${OPENTS_IS_PRERELEASE}
 
 /* The numeric version fields of a VERSIONINFO resource. */

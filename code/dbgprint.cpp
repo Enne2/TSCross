@@ -1089,7 +1089,7 @@ R"ART(
 	// Buffer, to avoid needlessly repeated allocs/deallocs with std::format()
 	std::string line;
 
-	std::format_to(std::back_inserter(line), "Version  : OpenTS {} ({} {} build)\n", OPENTS_VERSION, OPENTS_ARCH, BuildType);
+	std::format_to(std::back_inserter(line), "Version  : {} {} ({} {} build)\n", OPENTS_PRODUCT_NAME, OPENTS_VERSION, OPENTS_ARCH, BuildType);
 	Write_Message_Locked(line.data(), line.size(), false);
 	line.clear();
 
