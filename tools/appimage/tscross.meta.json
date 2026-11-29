@@ -1,0 +1,27 @@
+{
+  "id": "net.enne2.TSCross",
+  "name": "TSCross — Tiberian Sun",
+  "summary": "Motore di Tiberian Sun ricostruito e portato nativamente su Linux: niente Wine, niente emulatori",
+  "description": "Port nativo cross-platform del motore OpenTS. Costruito a 32 bit per x86, con renderer Vulkan tramite bgfx, finestra e input SDL3, audio miniaudio e interfaccia RmlUi. Questa immagine contiene il motore, la UI e gli strumenti di debug (contatore FPS, warp in partita, audit delle catene di trigger) ma NON i dati di gioco: serve una propria copia di Tiberian Sun 2.03 (freeware EA dal 2010) da passare con -DATADIR. La prima missione della campagna GDI è stata giocata fino in fondo. Licenza GPL-3.0-or-later con i termini aggiuntivi §7 di Electronic Arts; versione modificata, non affiliata a Electronic Arts.",
+  "developer": { "name": "enne2" },
+  "projectUrl": "https://github.com/Enne2/TSCross",
+  "categories": ["Game"],
+  "licenses": ["GPL-3.0-or-later (con termini aggiuntivi §7 EA)"],
+  "notes": {
+    "dataDir": "serve -DATADIR=<cartella SUN con i .MIX>; nessun dato di gioco è incluso",
+    "userDir": "scrivibile in ~/.local/share/TSCross (creato al primo avvio)",
+    "install": "<file>.AppImage --install  → voce nel menu applicazioni; --uninstall la rimuove",
+    "debug": "OPENTS_FPS=1, -WARP=MISSION:<map> | LOADSAVE:<file> | LIST | AUDIT",
+    "vulkan": "richiede un ICD Vulkan i686: senza, bgfx ricade su OpenGL e Mesa crasha sul front-end GLSL",
+    "arch": "payload a 32 bit: l'host deve avere una glibc i686"
+  },
+  "latestRelease": {
+    "version": "0.3.0",
+    "engineVersion": "OpenTS 0.3.0",
+    "channel": "stable",
+    "date": "2026-11-29",
+    "arch": "i686",
+    "file": "TSCross-0.3.0-i686.AppImage",
+    "updater": "appimageupdatetool <file> — zsync non ancora generato per questa release"
+  }
+}

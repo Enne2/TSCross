@@ -1,14 +1,16 @@
 #!/bin/bash
 # Packs a built engine and a game install into one AppImage.
 #
-#   build-appimage.sh <build-dir> <assets-dir> [output.AppImage]
+#   build-appimage.sh <build-dir> <assets-dir|none> [output.AppImage]
 #
 # <build-dir> holds bin/Game and the ui/ folder beside it. <assets-dir> is the SUN directory
-# that holds the .MIX files, the one a retail or freeware install keeps, not its parent.
+# that holds the .MIX files, the one a retail or freeware install keeps, not its parent; pass
+# "none" to pack the engine alone, which then takes -DATADIR on the command line like any other
+# build. UPDATE_INFO, when set, is embedded as the AppImage's update information string.
 set -eu
 
 BUILD_DIR=${1:?usage: build-appimage.sh <build-dir> <assets-dir> [output.AppImage]}
-ASSETS_DIR=${2:?usage: build-appimage.sh <build-dir> <assets-dir> [output.AppImage]}
+ASSETS_DIR=${2:?usage: build-appimage.sh <build-dir> <assets-dir|none> [output.AppImage]}
 OUTPUT=${3:-$(pwd)/TSCross-$(sed -n 's/^project(TSCross VERSION \([0-9.]*\).*/\1/p' "$(dirname "$0")/../../CMakeLists.txt")-i686.AppImage}
 
 WORK=${WORK:-$(pwd)/appimage-work}
@@ -16,7 +18,9 @@ APP="$WORK/TSCross.AppDir"
 VERSION=$(sed -n 's/^project(TSCross VERSION \([0-9.]*\).*/\1/p' "$(dirname "$0")/../../CMakeLists.txt")
 
 [ -x "$BUILD_DIR/bin/Game" ] || { echo "no Game in $BUILD_DIR/bin" >&2; exit 1; }
-[ -d "$ASSETS_DIR" ] || { echo "no assets in $ASSETS_DIR" >&2; exit 1; }
+if [ "$ASSETS_DIR" != "none" ]; then
+    [ -d "$ASSETS_DIR" ] || { echo "no assets in $ASSETS_DIR" >&2; exit 1; }
+fi
 
 # appimagetool unpacks itself into TMPDIR, and a truncated unpack fails with a message that
 # names neither the cause nor TMPDIR. Give it a directory with room.
@@ -35,8 +39,10 @@ for f in sun.ini hallfame.dat; do
 done
 
 # The asset tree is linked rather than copied: it is larger than the image can compress away.
-cp -al "$ASSETS_DIR" "$APP/usr/share/tscross/assets/SUN" 2>/dev/null || \
-    cp -r "$ASSETS_DIR" "$APP/usr/share/tscross/assets/SUN"
+if [ "$ASSETS_DIR" != "none" ]; then
+    cp -al "$ASSETS_DIR" "$APP/usr/share/tscross/assets/SUN" 2>/dev/null || \
+        cp -r "$ASSETS_DIR" "$APP/usr/share/tscross/assets/SUN"
+fi
 
 cat > "$APP/AppRun" <<'APPRUN'
 #!/bin/bash
@@ -127,7 +133,13 @@ DESKTOP
     ;;
 esac
 
-exec "$HERE/usr/bin/Game" -DATADIR="$HERE/usr/share/tscross/assets/SUN" -USERDIR="$USERDIR" "$@"
+# An image built without the game data takes -DATADIR on the command line like any other build.
+DATA=()
+if [ -d "$HERE/usr/share/tscross/assets/SUN" ]; then
+    DATA=(-DATADIR="$HERE/usr/share/tscross/assets/SUN")
+fi
+
+exec "$HERE/usr/bin/Game" "${DATA[@]}" -USERDIR="$USERDIR" "$@"
 APPRUN
 chmod +x "$APP/AppRun"
 
@@ -208,5 +220,10 @@ if [ ! -x "$TOOL" ]; then
     chmod +x "$TOOL"
 fi
 
-ARCH=x86_64 "$TOOL" --appimage-extract-and-run --comp zstd "$APP" "$OUTPUT"
+UPDATE_ARGS=()
+if [ -n "${UPDATE_INFO:-}" ]; then
+    UPDATE_ARGS=(-u "$UPDATE_INFO")
+fi
+
+ARCH=x86_64 "$TOOL" --appimage-extract-and-run --comp zstd "${UPDATE_ARGS[@]}" "$APP" "$OUTPUT"
 echo "wrote $OUTPUT"

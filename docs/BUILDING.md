@@ -83,6 +83,9 @@ executable:
 tools/appimage/build-appimage.sh build/native32 "/path/to/SUN" ~/TSCross-0.3.0-i686.AppImage
 ```
 
+Pass `none` instead of an asset directory to pack the engine alone: `AppRun` then leaves the data
+directory to the command line, and the image is eleven megabytes rather than fourteen hundred.
+
 The result is a type-2 AppImage whose `AppRun` names the bundled data directory, creates a writable
 user folder under `$XDG_DATA_HOME/TSCross` because the image mounts read-only, points `TMPDIR` at
 that folder when the inherited one is not writable, and selects a 32-bit Vulkan ICD when the session
@@ -110,6 +113,10 @@ each size comes from the icon layer that fits it and only the large ones are res
 The menu entry points at the image's own path, because the runtime hands it to `AppRun` in
 `$APPIMAGE`; move the file and `--install` has to run again. Nothing else is written, so removing
 the file removes every trace.
+
+`UPDATE_INFO` is embedded as the image's update information when set, which is the string
+`appimageupdatetool` follows; the URL it names must never change, because it is written into every
+image already distributed.
 
 The payload includes a commercial game's data, released as freeware. Keep such an image for your
 own use: the project distributes no game data, and the licence it uses does not change that.
