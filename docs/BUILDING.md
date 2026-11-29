@@ -74,6 +74,25 @@ install rather than its parent. Two environment details decide whether a run sta
 [The native build page](NATIVE-BUILD.md) documents the platform layer, the debug aids, the record
 layouts the build asserts and the work an ARM target needs.
 
+## One file: the AppImage
+
+`tools/appimage/build-appimage.sh` packs the built engine and a game install into a single
+executable:
+
+```bash
+tools/appimage/build-appimage.sh build/native32 "/path/to/SUN" ~/TSCross-0.3.0-i686.AppImage
+```
+
+The result is a type-2 AppImage whose `AppRun` names the bundled data directory, creates a writable
+user folder under `$XDG_DATA_HOME/TSCross` because the image mounts read-only, points `TMPDIR` at
+that folder when the inherited one is not writable, and selects a 32-bit Vulkan ICD when the session
+has not chosen one. It carries the engine, the UI documents and the asset tree; it does not carry
+the 32-bit system libraries, so the host still needs an i686 glibc and the Mesa drivers, and the
+AppImage runtime itself is x86-64.
+
+The payload includes a commercial game's data, released as freeware. Keep such an image for your
+own use: the project distributes no game data, and the licence it uses does not change that.
+
 ## Windows
 
 This fork does not build for Windows and its documentation no longer describes how. The code keeps

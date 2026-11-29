@@ -191,6 +191,12 @@ else()
     set(OPENTS_VERSION_DISPLAY "${OPENTS_VERSION} (${OPENTS_COMMIT}, ${OPENTS_ARCH})")
 endif()
 
+# The product name belongs in front of the number wherever the player reads it: the version
+# dialog, the crash report and the sync log all print this one string.
+if(NOT OPENTS_PRODUCT_NAME STREQUAL "")
+    set(OPENTS_VERSION_DISPLAY "${OPENTS_PRODUCT_NAME} ${OPENTS_VERSION_DISPLAY}")
+endif()
+
 set(STAMP_CONTENT
 "/*******************************************************************************
  *                                O P E N  T S

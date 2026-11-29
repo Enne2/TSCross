@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.23)
 
-project(OpenTS VERSION 0.3.0 LANGUAGES C CXX)
+project(TSCross VERSION 0.3.0 LANGUAGES C CXX)
 
 # The SemVer prerelease label, set apart because project() accepts only numbers. With "beta1",
 # version 1.2.3 reads 1.2.3-beta1. manual/data/releases.yaml must match this and the project
@@ -51,10 +51,25 @@ else()
         "build is Visual Studio 2022 for Win32 and x64.")
 endif()
 
-string(TOLOWER "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}" OPENTS_ARCH)
-if(NOT OPENTS_ARCH)
+# MSVC names the architecture it targets. Every other compiler leaves the variable empty and
+# describes only the pointer width, so the processor comes from the platform and the width.
+if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID)
+    string(TOLOWER "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}" OPENTS_ARCH)
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|X86_64|AMD64|amd64)$")
+    if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+        set(OPENTS_ARCH "i686")
+    else()
+        set(OPENTS_ARCH "x86_64")
+    endif()
+elseif(CMAKE_SYSTEM_PROCESSOR)
+    string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" OPENTS_ARCH)
+else()
     set(OPENTS_ARCH "unknown")
 endif()
+
+# The name the player sees beside the version. The engine keeps the OpenTS version number,
+# because saves and sessions compare it, and the product name says which project built it.
+set(OPENTS_PRODUCT_NAME "TSCross" CACHE STRING "Product name shown with the version")
 
 if(WIN32)
     enable_language(RC)
@@ -90,6 +105,7 @@ set(OPENTS_STAMP_ARGS
     "-DOPENTS_VERSION_HEADER=${OPENTS_VERSION_HEADER}"
     "-DOPENTS_STAMP_HEADER=${OPENTS_STAMP_HEADER}"
     "-DOPENTS_ARCH=${OPENTS_ARCH}"
+    "-DOPENTS_PRODUCT_NAME=${OPENTS_PRODUCT_NAME}"
     -P "${CMAKE_SOURCE_DIR}/cmake/GitStamp.cmake"
 )
 

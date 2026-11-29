@@ -61,6 +61,9 @@ cmake --build build/native32 -j"$(nproc)"
 
 The result is `build/native32/bin/Game`, an ELF executable, with the UI documents beside it.
 
+To hand someone a single file instead, `tools/appimage/build-appimage.sh` packs the built engine and
+an asset directory into an AppImage; see [the build page](docs/BUILDING.md#one-file-the-appimage).
+
 ## Running
 
 ```bash
