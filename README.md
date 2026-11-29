@@ -1,170 +1,130 @@
-<p align="center">
-  <img src="https://raw.githubusercontent.com/OpenTS-Developers/.github/main/assets/opents-logo.png" alt="OpenTS" width="512">
-</p>
+# tslinks
 
-<p align="center">
-  <a href="https://github.com/OpenTS-Developers/OpenTS/releases"><img src="https://img.shields.io/github/downloads/OpenTS-Developers/OpenTS/total?label=downloads" alt="Downloads"></a>
-  <a href="https://github.com/OpenTS-Developers/OpenTS/actions/workflows/engine.yml"><img src="https://github.com/OpenTS-Developers/OpenTS/actions/workflows/engine.yml/badge.svg" alt="Engine build"></a>
-  <a href="https://opents-developers.github.io/OpenTS/"><img src="https://github.com/OpenTS-Developers/OpenTS/actions/workflows/manual-pages.yml/badge.svg" alt="Manual"></a>
-  <a href="https://www.patreon.com/c/ZivDero"><img src="https://img.shields.io/badge/Patreon-ZivDero-F96854?logo=patreon&logoColor=white" alt="Patreon"></a>
-</p>
+A native, cross-platform port of the OpenTS engine for *Tiberian Sun* and *Firestorm*.
 
-# OpenTS
+tslinks takes the engine the OpenTS project rebuilt and makes it run as a native program on
+operating systems and processors the original binary never reached. It is a modified fork: the
+engine, its reverse engineering and most of its code are the work of the OpenTS contributors, and
+[the original repository](https://github.com/OpenTS-Developers/OpenTS) is where that work happens.
+What this project adds is the platform layer, the build for non-Windows targets, and the fixes found
+while making it run there.
 
-OpenTS is a community-led, open-source reconstruction of *Command & Conquer:
-Tiberian Sun*. Instead of patching or extending the retail executable, it
-rebuilds the engine as a standalone program.
+*Tiberian Sun* is a trademark of Electronic Arts. This project is not affiliated with, endorsed by,
+or supported by Electronic Arts. It ships no game data: you need your own copy of the game.
 
-OpenTS gives equal weight to two goals: maintaining a playable engine and
-providing a capable platform for modding and engine development. Work on one
-goal should not come at the expense of the other.
+## What runs today
 
-OpenTS is:
+A 32-bit Linux build of the engine that starts, plays the front end, loads a mission, and runs a
+skirmish. Measured on x86-64 Linux with clang and `-m32`:
 
-- an independent, community-led source reconstruction targeting Tiberian Sun
-  2.03 Firestorm;
-- a playable engine based on Electronic Arts' GPL-released source for related
-  Command & Conquer games and Tiberian Sun-specific reverse engineering; and
-- the active base for maintenance, documentation, modernization, bug fixes,
-  and new modding capabilities.
+- the whole engine compiles and links, `508` translation units of the engine target plus the VQA
+  player and the language resources;
+- the renderer runs on Vulkan through bgfx, with OpenGL as the other usable backend;
+- audio comes from `miniaudio`, the window and input from SDL3, the UI from RmlUi over the game's
+  own TrueType face;
+- a map capture draws a 3312×1116 frame of the battlefield from a scenario, headless;
+- the first GDI campaign mission has been played to completion.
 
-OpenTS is not:
+Where it does not yet reach: other processors (the engine assumes 32-bit `long` and pointer
+identities, so a 64-bit build needs those formats decided first), macOS, the consoles, and the
+engine's own test programs, which are still Windows-only in the build.
 
-- a remaster or remake;
-- an official Electronic Arts source release; or
-- a distribution of the original game assets.
+## What you need
 
-OpenTS is an independent community project and is not affiliated with or
-endorsed by Electronic Arts.
+Your own copy of *Tiberian Sun* 2.03, with *Firestorm*. Electronic Arts released the game as
+freeware in February 2010 and that release works; the version from *The First Decade*, the Steam
+*Ultimate Collection* or GOG all supply the same files. Nothing from the game is in this
+repository, and the build produces no asset of its own.
 
-## Community
-
-- Discord: <https://opents.net/discord>
-- Bug reports and proposals:
-  [GitHub issues](https://github.com/OpenTS-Developers/OpenTS/issues)
-
-## Downloads
-
-- **Releases** are the recommended builds. Every release on the
-  [releases page](https://github.com/OpenTS-Developers/OpenTS/releases) carries
-  a zip per platform, `OpenTS-<version>-Win32.zip` and
-  `OpenTS-<version>-x64.zip`, each containing `Game.exe`, `Language.dll`, and
-  `Game.pdb`. The 32-bit build runs on both 32-bit and 64-bit Windows and has
-  the longer runtime history; the 64-bit build runs on 64-bit Windows only.
-- **Nightly builds** are development snapshots from the
-  [Engine nightly](https://github.com/OpenTS-Developers/OpenTS/actions/workflows/engine-nightly.yml)
-  workflow. Download the latest one without a GitHub account through
-  [nightly.link](https://nightly.link/OpenTS-Developers/OpenTS/workflows/engine-nightly/main).
-  Nightlies contain the latest merged changes without release validation and
-  expire after 90 days.
-
-## Installing
-
-1. Install Tiberian Sun from Command & Conquer The Ultimate Collection on
-   Steam or the EA App.
-2. Extract the release zip into the Tiberian Sun game directory.
-3. Run `Game.exe`.
-
-OpenTS supports Windows 10 version 1903 (build 18362) and newer. Earlier
-Windows versions are untested and unsupported. Wine may work, but there is no
-supported native Linux build. The processor must support SSE4.2; see
-[Supported target](docs/BUILDING.md#supported-target).
-
-Keep a saved game with the platform that wrote it, and play a network game with
-peers on the same platform. The 32-bit and 64-bit builds write saves and
-network packets at their own pointer widths, and neither checks which platform
-produced what it is reading, so a mismatch surfaces as a failed load or a
-desync.
-
-OpenTS supplies the engine, not the game data: the installation above
-provides the original assets. There is no installer, and no extra runtime
-library or launch argument is required.
-
-## Documentation
-
-The [OpenTS manual](https://opents-developers.github.io/OpenTS/) documents
-setup, runtime behavior, INI configuration, mapping, and source-level
-internals.
-
-## State and plans
-
-Release 0.1.0 runs the full Tiberian Sun 2.03 Firestorm game. The GDI, Nod,
-and Firestorm campaigns, skirmish, and save/load have received full
-play-through testing. LAN multiplayer has had more limited testing. No
-user-visible regression from the original game is currently known. The
-renderer uses
-[bgfx](https://github.com/bkaradzic/bgfx) and supports modern resolutions
-through 4K, including ultrawide.
-
-The first of the project's three development milestones is the current focus:
-
-1. CnCNet and CnCNet client support, including porting the parts of
-   [ts-patches](https://github.com/CnCNet/ts-patches) this requires.
-2. Feature parity with
-   [Vinifera](https://github.com/Vinifera-Developers/Vinifera) and the rest
-   of ts-patches.
-3. Extending Tiberian Sun with new features, striving toward feature parity
-   with Red Alert 2 and Yuri's Revenge, and growing engine capabilities that
-   match or exceed the popular Yuri's Revenge engine extensions.
-
-Alongside these goals, the engine is modernized incrementally toward an
-entity-component architecture, and new development is shaped so that
-migration stays possible. [Project direction](docs/DIRECTION.md) explains the
-reasoning.
+The build needs a 32-bit toolchain: clang or GCC able to target i386, a 32-bit SDL3 and its
+dependencies, CMake 3.23 or newer and Ninja. On Fedora the runtime libraries exist as i686 packages
+but their `-devel` links do not, so a directory of `.so` links is enough to link against them; the
+[Native build](docs/NATIVE-BUILD.md) page has the commands, the record layouts the build asserts at
+32 bits, and the traps that cost time.
 
 ## Building
 
-OpenTS builds for 32-bit and 64-bit Windows with Visual Studio 2022 and CMake.
-[Building OpenTS](docs/BUILDING.md) documents the exact requirements,
-commands, and outputs.
+```bash
+git clone --recurse-submodules https://github.com/Enne2/tslinks.git
+cd tslinks
+cmake -S . -B build/native32 -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+  -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_FLAGS=-m32 \
+  -DCMAKE_EXE_LINKER_FLAGS="-m32 -L$HOME/sys32" \
+  -DCMAKE_SHARED_LINKER_FLAGS="-m32 -L$HOME/sys32" \
+  -DCMAKE_LIBRARY_PATH="$HOME/sys32"
+cmake --build build/native32 -j"$(nproc)"
+```
 
-### Native build (this fork, experimental)
+The result is `build/native32/bin/Game`, an ELF executable, with the UI documents beside it.
 
-This fork adds a native build that produces a Linux binary without Wine or an
-emulator, as a step toward running the engine on other architectures. The
-supported targets stay Win32 and x64 with Visual Studio 2022; every change here
-sits behind `if(WIN32)`.
+## Running
 
-The engine already isolates the platform behind SDL3 (`code/sdl/`), bgfx,
-miniaudio, `file_posix.cpp` and `netsocket_posix.cpp`. What was missing was the
-Win32 surface that `code/win.h` includes for 67 translation units. `code/compat/`
-supplies those headers on POSIX and `code/win32_compat.cpp` implements them with
-POSIX and SDL calls.
+```bash
+cd build/native32/bin
+./Game -DATADIR=/path/to/TiberianSun
+```
 
-Status on x86-64 Linux with clang 22 and `-m32`: **508 of 508** translation units of
-the engine target compile, the result links into a 17.3 MB **ELF 32-bit i386**
-executable, and it runs the startup path. Gameplay with real assets, sound, the
-movies and multiplayer are unverified.
+`-DATADIR` names the folder that holds the `.MIX` files — the `SUN` directory of a retail or
+freeware install, not its parent. Saved games, logs and screenshots go beside the executable unless
+`-USERDIR` says otherwise; the debug log is written to `~/.local/state/OpenTS/` and records what
+the engine did, including the scenario load, the renderer chosen and the radar's state.
 
-[Native build](docs/NATIVE-BUILD.md) has the commands, the record layouts the
-build asserts at 32 bits, the entry points that are deliberately stubs, and the
-work an ARM target needs. It also documents the debug aids this fork adds:
-`OPENTS_FPS=1` for a frame rate readout over the game, and `-WARP=` to start a
-scenario or a saved game directly instead of clicking through the front end.
+### Debug aids
 
-## Contributing
+These exist for measuring and for reaching a state worth investigating. None of them changes
+anything unless it is asked for.
 
-Bug reports, proposals, documentation improvements, and focused pull requests
-are welcome. Review capacity is limited, so discuss non-trivial work with the
-maintainers before implementing it. [CONTRIBUTING.md](CONTRIBUTING.md)
-explains the current priorities and review policy; source conventions are in
-[Style](docs/STYLE.md).
+| Switch | Effect |
+| --- | --- |
+| `OPENTS_FPS=1` | Frame rate readout at the top left of every frame |
+| `-WARP=MISSION:<map>` | Start that scenario: no front end, no briefing, no startup movies |
+| `-WARP=LOADSAVE:<file>` | Load that saved game and play it, bare file name as the save dialog gives it |
+| `-WARP=LIST` | List the scenarios and saved games this install offers, then exit |
+| `-WARP=AUDIT` | Report the trigger chains and the build strip's tooltips once a scenario runs |
 
-## Origins
+A warp that starts a game is used once, so the front end that returns when a match ends does not
+reload the save, and `[Options] ScrollPace` in `sun.ini` sets how many scroll steps a second the
+tactical map is paced at (`20` to `300`, default `60`, which is the original game's speed on a
+machine drawing sixty frames a second).
 
-OpenTS continues the community reconstruction preserved in the
-[TibSun archive](https://github.com/OpenTS-Developers/TibSun), built from
-Electronic Arts' published source for related Command & Conquer games and
-completed through reverse engineering against the original executable.
-[History](docs/HISTORY.md) records the reconstruction's lineage and methods.
+```bash
+OPENTS_FPS=1 ./Game -DATADIR=/path/to/TiberianSun -WARP=LOADSAVE:SAVE1.SAV
+```
 
-## License and acknowledgements
+## What this fork changed
 
-OpenTS is licensed under the GNU General Public License, version 3 or later.
-Material derived from Electronic Arts source remains subject to the additional
-GPL Section 7 terms in [LICENSE.md](LICENSE.md).
-[Third-party notices](THIRD_PARTY_NOTICES.md) identify bundled dependencies
-and their licenses.
+The list is short and every entry has the reason it was needed in its commit message.
 
-[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md) thanks the people, projects, and
-communities whose work made OpenTS possible.
+- **The platform layer.** `code/compat/` supplies the Win32 headers a POSIX build has no
+  equivalents for, and `code/win32_compat.cpp` implements them with POSIX and SDL calls: files
+  through `open`/`read`/`write` with a case-insensitive `FindFirstFileA`, threads through pthread
+  with a recursive `CRITICAL_SECTION`, time from `CLOCK_MONOTONIC`, disk space from `statvfs`,
+  memory from `sysinfo`, and a `CommandLineToArgvW` that follows the Win32 quoting rules. The
+  language library is read as a resource file rather than loaded as code.
+- **The window handle.** `Main_Window_Native` read only the Win32 HWND property, so bgfx was handed
+  a null handle on X11 and Wayland. It now reads the surface and display those platforms supply.
+- **The radar pane.** A mission queues its EVA transmissions as movies in the radar pane; when one
+  finished, the pane stayed in a movie state with an empty queue and the map was never blitted
+  again. It returns to the map when the queue is empty.
+- **A null trigger chain.** A tag whose triggers have all detached keeps a null chain head, and
+  walking it was undefined behaviour the compiler was entitled to assume could not happen, so a
+  mission ended at the first local variable it set. The chain heads are checked.
+- **The price line.** The retail language library writes its price line as `"$%d"`, one conversion
+  for the price alone, while the engine's own file writes `"{}\r${}"`. Matching the conversions to
+  the arguments they ask for makes the tooltip right with either library.
+- **Scrolling** now follows the clock for its ramp as well as its steps, so a slow frame no longer
+  loses distance and a pan reaches full speed in an eighth of a second rather than half a second.
+
+## Licence and attribution
+
+The engine is licensed under the GNU General Public License version 3 or later, with the additional
+terms per Section 7 that Electronic Arts attached to the source it released, reproduced in
+[LICENSE.md](LICENSE.md). Those terms do not grant any right in Electronic Arts' trademarks, require
+this notice to travel with the program, and require a modified version to be marked as such — which
+is what this fork is, and says so at the top.
+
+The engine, its reconstruction and the bulk of this source are the work of the
+[OpenTS contributors](https://github.com/OpenTS-Developers/OpenTS). The files carry their copyright
+notices; where a file is unmodified, the notice names only them. Everything this fork added is
+offered under the same licence.
